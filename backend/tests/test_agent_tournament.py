@@ -330,6 +330,43 @@ def test_debate_config_activates_on_env_and_checks_consensus(monkeypatch: Any) -
     assert failed["extra_focus"]["debate_candidates"][0] == {"candidate": "A", "branch": "a", "status": "NO_OUTPUT"}
 
 
+def test_debate_adjudicator_hard_blocks_flagged_sites(monkeypatch: Any) -> None:
+    monkeypatch.delenv("RFCV_ORG_MODE", raising=False)
+    monkeypatch.delenv("RFCV_ABLATION", raising=False)
+    task = SimpleNamespace(task_type="LOCATE")
+    inv = _make_inv()
+    fail = _make_t3_fail("illegal_parameter")
+    fail.payload = fail.payload.model_copy(update={"artifacts": {"lcov": "f"}})
+    artifacts = SimpleNamespace(get={"f": b"SF:src/internal.c\nDA:105,1\nend_of_record\n"}.__getitem__)
+    with_cov = SimpleNamespace(store=_FakeStore([fail]), run_id="r1", providers=None, artifacts=artifacts)
+    no_cov = SimpleNamespace(store=_FakeStore([_make_t3_fail("illegal_parameter")]), run_id="r1", providers=None)
+    results = [("a", _claim("fn_a")), ("b", _at(_claim("fn_b", file="src/other.c"), 300, 310))]
+
+    def adjudicator(rt: Any, row_a: dict[str, Any], row_b: dict[str, Any]) -> dict[str, Any]:
+        cfg = LocationHandler(rt, _FakeGate()).debate_config(inv, task)  # type: ignore[arg-type]
+        assert cfg is not None
+        return cfg["build_adjudicator"](inv, task, results, {"branches": [row_a, row_b]})
+
+    clean: dict[str, Any] = {"accepted": True, "wrong_dir": False, "wrong_stage": False, "executed_in_fail": True}
+    for flag, value, reason in (
+        ("wrong_stage", True, "wrong_stage"),
+        ("wrong_dir", True, "wrong_dir"),
+        ("executed_in_fail", False, "not_executed_in_fail"),
+    ):
+        adj = adjudicator(with_cov, {**clean, flag: value}, clean)
+        check = adj["output_check_extra"]
+        (error,) = check(_claim("renamed_fn"))
+        assert error.startswith("FORBIDDEN_FAILED_SITE") and reason in error
+        assert check(_at(_claim("fn_a"), 115, 120)) and not check(_at(_claim("fn_a"), 116, 120))
+        assert not check(results[1][1])  # ứng viên sạch vẫn nộp được
+        assert "bị cấm nộp lại" in adj["instruction"]
+
+    # Không bị cờ, hoặc `executed_in_fail=False` khi không có LCOV (không đo được): không gắn cổng phụ.
+    for rt, row in ((with_cov, clean), (no_cov, {**clean, "executed_in_fail": False})):
+        adj = adjudicator(rt, row, clean)
+        assert "output_check_extra" not in adj and "bị cấm nộp lại" not in adj["instruction"]
+
+
 class _DebateRunner:
     """Trả đầu ra theo tên chiến lược của nhánh được giao."""
 

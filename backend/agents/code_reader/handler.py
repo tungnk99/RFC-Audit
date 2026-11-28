@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import os
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from typing import Any, cast
 
 from pydantic import BaseModel
@@ -46,6 +46,7 @@ from rfcv.domains.rfc_protocol.payloads import (
     Tier,
 )
 from rfcv.domains.rfc_protocol.schema_gate import SchemaGate
+from rfcv.domains.rfc_protocol.silent_returns import find_silent_error_returns
 from rfcv.domains.rfc_protocol.suspicious import canonical_values, scan_symbols
 from rfcv.evidence.models import EvidenceDraft
 from rfcv.gates.tool_gateway import ToolSession, ToolSpec
@@ -144,6 +145,38 @@ def _audit_flags(row: Mapping[str, Any], *, has_cov: bool, has_source_check: boo
     }
 
 
+def _forbidden_site(site: Mapping[str, Any], flags: Mapping[str, Any]) -> dict[str, Any] | None:
+    """Vị trí bị kiểm toán loại (sai giai đoạn, sai chiều, đo được là không chạy trong ca FAIL) kèm lý do; không thì None."""
+    reasons = [flag for flag in ("wrong_stage", "wrong_dir") if flags[flag] is True]
+    if flags["executed_in_fail"] is False:
+        reasons.append("not_executed_in_fail")
+    if not reasons or site.get("file") is None:
+        return None
+    return {key: site[key] for key in ("file", "symbol", "line_start", "line_end")} | {"reasons": reasons}
+
+
+def _forbidden_checker(forbidden: Sequence[Mapping[str, Any]]) -> Callable[[BaseModel], Sequence[str]]:
+    """Cổng phụ `output_check_extra`: bác nhận định trùng hoặc sát một vị trí trong `forbidden`."""
+
+    def _check_forbidden(out: BaseModel) -> Sequence[str]:
+        if not isinstance(out, LocationClaim):
+            return ()
+        for f in forbidden:
+            if (
+                out.file == f["file"]
+                and out.line_start <= f["line_end"] + _FORBIDDEN_LINE_SLACK
+                and f["line_start"] <= out.line_end + _FORBIDDEN_LINE_SLACK
+            ):
+                return [
+                    f"FORBIDDEN_FAILED_SITE: vị trí `{out.file}:{out.line_start}-{out.line_end}` đã bị Hiệp 1 "
+                    f"đánh dấu sai ({','.join(f['reasons'])}). Cấm nộp lại vị trí này — hãy dùng "
+                    "`code__call_chain` hoặc `code__grep` tìm tầng/hàm xử lý khác!"
+                ]
+        return ()
+
+    return _check_forbidden
+
+
 def _board_rows(audit: Mapping[str, Any]) -> list[Mapping[str, Any]]:
     raw = audit.get("branches")
     rows = cast("list[Any]", raw) if isinstance(raw, list) else []
@@ -221,7 +254,8 @@ class LocationHandler:
         - `behavior.diagnosis`: T3 cho biết lỗi kiểu gì (phản ứng thiếu, sai mã, không đóng...) và nên đọc gì, để agent kiểm chứng
           giả thuyết thay vì mò từ đầu;
         - `code.candidates`: khi phản ứng thiếu hay sai, mọi nơi phát mã cảnh báo kèm hàm chứa, và `defined()` của macro bảo vệ chúng
-          (grep và eval cùng một công cụ agent dùng; dòng trả về tính là đã hiển thị cho Schema gate)."""
+          (grep và eval cùng một công cụ agent dùng; dòng trả về tính là đã hiển thị cho Schema gate). Phản ứng thiếu hoặc
+          không đóng thì chèn các điểm trả lỗi im lặng của `find_silent_error_returns` lên đầu, trước kết quả grep."""
         if os.environ.get("RFCV_ABLATION", "").strip().lower() == "no_diagnosis":
             return {}, frozenset()
         req_id = inv.requirement.requirement_id
@@ -262,10 +296,27 @@ class LocationHandler:
             text, shown = await self._candidates(expected, diagnosis.observed_alerts, req_id)
             if text:
                 context["code.candidates"] = Labeled(text, TrustLabel.UNTRUSTED)
+        silent = False
+        index: Any = getattr(getattr(self._rt, "providers", None), "code_index", None)
+        rbs: Any = inv.domain_state.get(RBS_KEY)
+        if diagnosis.signature in (REACTION_ABSENT, NO_CLOSE) and index is not None and rbs is not None:
+            # Lời gọi phản ứng có thể đã bị xoá: quét thêm điểm trả lỗi im lặng, thứ mà grep theo mã phản ứng không thấy.
+            sr_text, sr_shown = find_silent_error_returns(index, requirement_keywords(rbs), limit=8)
+            if sr_text:
+                silent = True
+                prior = context.get("code.candidates")
+                merged = f"{sr_text}\n{prior.value}" if prior is not None else sr_text
+                context["code.candidates"] = Labeled(merged, TrustLabel.UNTRUSTED)
+                shown |= sr_shown
         self._rt.trace.append(
             self._rt.run_id,
             "enriched",
-            {"signature": diagnosis.signature, "candidates": "code.candidates" in context, "shown": len(shown)},
+            {
+                "signature": diagnosis.signature,
+                "candidates": "code.candidates" in context,
+                "silent_returns": silent,
+                "shown": len(shown),
+            },
             role="execution_loop",
             requirement_id=req_id,
         )
@@ -533,27 +584,8 @@ class LocationHandler:
                 }
                 flags = _audit_flags(row, has_cov=has_cov, has_source_check=has_source_check)
                 sitrep.append({"front": _safe_token(bname), **site, **flags})
-                reasons = [flag for flag in ("wrong_stage", "wrong_dir") if flags[flag] is True]
-                if flags["executed_in_fail"] is False:
-                    reasons.append("not_executed_in_fail")
-                if reasons and site["file"] is not None:
-                    forbidden.append({**site, "reasons": reasons})
-
-            def _check_forbidden(out: BaseModel) -> Sequence[str]:
-                if not isinstance(out, LocationClaim):
-                    return ()
-                for f in forbidden:
-                    if (
-                        out.file == f["file"]
-                        and out.line_start <= f["line_end"] + _FORBIDDEN_LINE_SLACK
-                        and f["line_start"] <= out.line_end + _FORBIDDEN_LINE_SLACK
-                    ):
-                        return [
-                            f"FORBIDDEN_FAILED_SITE: vị trí `{out.file}:{out.line_start}-{out.line_end}` đã bị Hiệp 1 "
-                            f"đánh dấu sai ({','.join(f['reasons'])}). Cấm nộp lại vị trí này — hãy dùng "
-                            "`code__call_chain` hoặc `code__grep` tìm tầng/hàm xử lý khác!"
-                        ]
-                return ()
+                if (banned := _forbidden_site(site, flags)) is not None:
+                    forbidden.append(banned)
 
             finisher: dict[str, Any] = {
                 "name": "strategist_finisher",
@@ -573,7 +605,7 @@ class LocationHandler:
                 ),
             }
             if forbidden:
-                finisher["output_check_extra"] = _check_forbidden
+                finisher["output_check_extra"] = _forbidden_checker(forbidden)
             return finisher
 
         return {
@@ -612,23 +644,26 @@ class LocationHandler:
             board = cast("list[Any]", raw_board) if isinstance(raw_board, list) else []
             candidates: list[dict[str, Any]] = []
             flags: list[dict[str, Any]] = []
+            forbidden: list[dict[str, Any]] = []
             for idx, (label, (bname, output)) in enumerate(zip(("A", "B"), results, strict=False)):
-                candidates.append({"candidate": label, "branch": bname, **_candidate_packet(output)})
+                packet = _candidate_packet(output)
+                candidates.append({"candidate": label, "branch": bname, **packet})
                 row: Mapping[str, Any] = (
                     cast("Mapping[str, Any]", board[idx])
                     if idx < len(board) and isinstance(board[idx], Mapping)
                     else {}
                 )
-                flags.append(
-                    {"candidate": label, **_audit_flags(row, has_cov=has_cov, has_source_check=has_source_check)}
-                )
+                audit_flags = _audit_flags(row, has_cov=has_cov, has_source_check=has_source_check)
+                flags.append({"candidate": label, **audit_flags})
+                if isinstance(output, LocationClaim) and (banned := _forbidden_site(packet, audit_flags)) is not None:
+                    forbidden.append(banned)
             premise = (
                 "hai điều tra viên làm việc độc lập đã chỉ cùng một vị trí NHƯNG kiểm toán tất định gắn cờ vị trí đó, "
                 "nên đồng thuận này KHÔNG được chấp nhận. "
                 if pre_audit.get("consensus_vetoed")
                 else "hai điều tra viên làm việc độc lập đã KHÔNG đồng thuận. "
             )
-            return {
+            adjudicator: dict[str, Any] = {
                 "name": "adjudicator",
                 "max_tool_calls": 8,
                 "max_tokens": 90_000,
@@ -646,6 +681,13 @@ class LocationHandler:
                     "Chỉ dẫn những dòng bạn đã đọc trong phiên này."
                 ),
             }
+            if forbidden:
+                adjudicator["output_check_extra"] = _forbidden_checker(forbidden)
+                adjudicator["instruction"] += (
+                    " NGOẠI LỆ cho (3): ứng viên có `wrong_dir=true`, `wrong_stage=true` hoặc `executed_in_fail=false` "
+                    "bị cấm nộp lại (kể cả vị trí sát đó trong cùng tệp)."
+                )
+            return adjudicator
 
         return {"investigators": specs[:2], "claims_agree": _claims_agree, "build_adjudicator": _build_adjudicator}
 
@@ -710,6 +752,8 @@ class LocationHandler:
                     "Khi yêu cầu kiểm tra bản tin/bản ghi gửi ở giai đoạn khởi đầu (`state == initial`, chưa hoàn tất bắt tay/mã hoá), "
                     "TUYỆT ĐỐI KHÔNG dừng ở hàm chỉ chạy ở giai đoạn sau bắt tay hoặc sau mã hoá — hãy đọc trực tiếp hàm phân tách/đọc lớp khung/bản ghi ban đầu "
                     "để tìm nhánh xử lý bị xoá mất lời gọi phản ứng hoặc trả lỗi sớm! "
+                    "Nếu đầu `code.candidates` có các ứng viên trả lỗi im lặng (nhánh trả lỗi/thoát sớm mà không gọi hàm cảnh báo "
+                    "hay hàm thoát nào), hãy kiểm tra chúng TRƯỚC TIÊN. "
                     "BẮT BUỘC dùng `code__find_alert_sites` (hoặc `code__grep` `(?i)"
                     + re.escape(exp)
                     + "`) tìm vị trí phát mã phản ứng có số dòng NHỎ NHẤT trong hàm xử lý, "
