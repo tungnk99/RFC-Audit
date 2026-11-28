@@ -85,6 +85,26 @@ def _same_site(a: BaseModel | None, b: BaseModel | None) -> bool:
     return start_a <= end_b + CONSENSUS_LINE_SLACK and start_b <= end_a + CONSENSUS_LINE_SLACK
 
 
+def _audit_row(summary: Mapping[str, Any], index: int) -> Mapping[str, Any]:
+    """Hàng kiểm toán thứ `index` trong `summary["branches"]` của trọng tài; rỗng nếu miền không cấp."""
+    rows: Any = summary.get("branches")
+    if not isinstance(rows, list) or index >= len(cast("list[Any]", rows)):
+        return {}
+    row = cast("list[Any]", rows)[index]
+    return cast("Mapping[str, Any]", row) if isinstance(row, Mapping) else {}
+
+
+def _degrades(challenger: Mapping[str, Any], incumbent: Mapping[str, Any]) -> bool:
+    """Thay `incumbent` (đã qua cổng) bằng `challenger` có làm kết quả kém đi không: bị bác, hoặc mang cờ xấu mà
+    `incumbent` không có. `incumbent` chưa qua cổng thì không có gì để bảo vệ. Cờ vắng mặt nghĩa là miền không đo."""
+    if incumbent.get("accepted") is not True:
+        return False
+    if challenger.get("accepted") is False:
+        return True
+    bad = (("wrong_dir", True), ("wrong_stage", True), ("executed_in_fail", False), ("has_mismatch", False))
+    return any(challenger.get(flag) is value and incumbent.get(flag) is not value for flag, value in bad)
+
+
 @dataclass
 class Investigation:
     requirement: RequirementView
@@ -775,13 +795,31 @@ class ExecutionLoop:
         if enrich is not None:
             extra, seed_shown = await enrich(inv, task)
             available = {**available, **extra}
-        # Handler có thể kích hoạt mô hình tổ chức Tranh biện (hai điều tra viên độc lập + trọng tài mù khi bất đồng),
+        # Handler có thể kích hoạt mô hình Chiến lược gia (1–3 mũi chọn theo tình huống + mũi kết liễu khi cần),
+        # Tranh biện (hai điều tra viên độc lập + trọng tài mù khi bất đồng),
         # Phản biện ngang hàng (Peer Review: Investigator -> Skeptic Reviewer)
         # hoặc Giải đấu đa giả thuyết song song (Tournament: Best-of-K).
+        strategist_fn: Any = getattr(handler, "strategist_config", None)
         debate_fn: Any = getattr(handler, "debate_config", None)
         peer_review_fn: Any = getattr(handler, "peer_review_config", None)
         branches_fn: Any = getattr(handler, "branches", None)
         select_fn: Any = getattr(handler, "select_branch", None)
+        strategist_cfg: Mapping[str, Any] | None = (
+            strategist_fn(inv, task) if strategist_fn is not None else None
+        )
+        if strategist_cfg is not None and select_fn is not None:
+            return await self._run_strategist(
+                role,
+                inv,
+                body,
+                available,
+                tracker,
+                handler=handler,
+                task=task,
+                seed_shown=seed_shown,
+                strategist_cfg=strategist_cfg,
+                select_fn=select_fn,
+            )
         debate_cfg: Mapping[str, Any] | None = debate_fn(inv, task) if debate_fn is not None else None
         if debate_cfg is not None and select_fn is not None:
             return await self._run_debate(
@@ -1042,6 +1080,80 @@ class ExecutionLoop:
                 "consensus_vetoed": vetoed,
                 "adjudicated": not agreed,
                 "adjudicator_won": not agreed and win_idx == 2,
+                "winner_index": win_idx,
+                **summary,
+            },
+            inv.requirement.requirement_id,
+            round=tracker.rounds,
+        )
+        _, win_outcome, win_session, win_msg_id = results[win_idx]
+        new = await handler.handle(inv, task, win_outcome.output, win_session, win_msg_id)
+        self._log_task_result(inv, task, new, round=tracker.rounds, msg_id=win_msg_id)
+        return win_outcome, new
+
+    async def _run_strategist(
+        self,
+        role: str,
+        inv: Investigation,
+        body: dict[str, Any],
+        available: Mapping[str, Labeled[Any]],
+        tracker: BudgetTracker,
+        *,
+        handler: TaskHandler,
+        task: TaskSpec,
+        seed_shown: frozenset[tuple[str, int]],
+        strategist_cfg: Mapping[str, Any],
+        select_fn: Any,
+    ) -> tuple[RoleOutcome, int]:
+        """Mô hình tổ chức Chiến lược gia (gen-56 / L5 ADD_ORG_PATTERN): đợt 1 chạy song song 1–3 mũi do handler chọn;
+        chỉ khi `should_launch_finisher` báo chưa có kết quả dứt điểm mới tung thêm một mũi kết liễu. Trọng tài tất định
+        `select_fn` chọn trên toàn bộ ứng viên của cả hai đợt; mũi đợt 2 không được thay một ứng viên đợt 1 đã qua cổng
+        bằng kết quả kém hơn."""
+        fronts = cast("Sequence[Mapping[str, Any]]", strategist_cfg["fronts"])[:3]
+
+        async def _run_one(spec: Mapping[str, Any]) -> tuple[str, RoleOutcome, ToolSession, str]:
+            return await self._run_branch_spec(
+                role, inv, body, available, tracker, handler=handler, seed_shown=seed_shown, spec=spec
+            )
+
+        def _judge(rows: Sequence[tuple[str, RoleOutcome, ToolSession, str]]) -> tuple[int, dict[str, Any]]:
+            raw_idx, raw_summary = select_fn(inv, task, [(n, o.output, s) for n, o, s, _ in rows])
+            summary: dict[str, Any] = (
+                dict(cast("Mapping[str, Any]", raw_summary)) if isinstance(raw_summary, Mapping) else {}
+            )
+            return int(raw_idx), summary
+
+        results: list[tuple[str, RoleOutcome, ToolSession, str]] = list(
+            await asyncio.gather(*(_run_one(s) for s in fronts))
+        )
+        wave1_count = len(results)
+        wave1_idx, summary = _judge(results)
+        win_idx = wave1_idx
+        escalate = bool(strategist_cfg["should_launch_finisher"](summary))
+        forbidden: Any = []
+        if escalate:
+            finisher = cast(
+                "Mapping[str, Any]",
+                strategist_cfg["build_finisher"](inv, task, [(n, o.output) for n, o, _, _ in results], summary),
+            )
+            focus = finisher.get("extra_focus")
+            if isinstance(focus, Mapping):
+                forbidden = cast("Mapping[str, Any]", focus).get("forbidden_failed_sites", [])
+            results.append(await _run_one(finisher))
+            win_idx, summary = _judge(results)
+            if win_idx >= wave1_count and _degrades(_audit_row(summary, win_idx), _audit_row(summary, wave1_idx)):
+                win_idx = wave1_idx
+                summary["winner"] = results[win_idx][0]
+        self._log(
+            "strategist",
+            {
+                "role": role,
+                "task_type": body.get("task_type"),
+                "formation": strategist_cfg.get("formation"),
+                "wave1_count": wave1_count,
+                "wave2_triggered": escalate,
+                "finisher_won": win_idx >= wave1_count,
+                "forbidden_failed_sites": forbidden,
                 "winner_index": win_idx,
                 **summary,
             },
