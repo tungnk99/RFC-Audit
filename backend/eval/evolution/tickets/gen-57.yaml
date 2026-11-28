@@ -1,0 +1,31 @@
+generation: gen-57
+level: L5
+operator: TACTICAL_STRATEGIST
+target: backend/src/rfcv/core/execution_loop.py (output_check_extra), backend/agents/code_reader/handler.py (FORBIDDEN_FAILED_SITE & 125k Wave-1 budgets), backend/tests/test_agent_tournament.py
+contribution_type: "Tinh chỉnh Audit Strategist: cổng chặn cứng FORBIDDEN_FAILED_SITE cho Hiệp 2 và khôi phục ngân sách 125k/mũi Hiệp 1 (QUIC Q1 lật 100% STRICT trong 123s)"
+capability_rung: "bậc 5 (QUIC Q1 đạt 1/1 = 100% STRICT với dừng sớm Hiệp 1 trong 123s / 280k tok — nhanh gần 3x và giảm 92k tok so với v3.0 Debate)"
+summary: >
+  Thiết kế (Antigravity) và giao `claude.cmd` hoàn thiện 2 nút vặn cho `Audit Strategist` (`gen-57`,
+  29/29 targeted tests, 865/865 non-doc tests PASS, 0 lỗi pyright/ruff, 6/6 import-linter contracts KEPT):
+  (1) Hỗ trợ `output_check_extra` trung lập miền trong `execution_loop._run_branch_spec` (không chạm `tool_gateway.py`)
+  để `strategist_finisher` chặn cứng `FORBIDDEN_FAILED_SITE` nếu nộp trùng vị trí sai Hiệp 1 trong vòng ±5 dòng;
+  (2) Nâng ngân sách mỗi mũi Hiệp 1 lên `12` tool calls / `125k` token và Hiệp 2 lên `130k` token.
+  Xác thực sống trên Docker (`OU4`, `Q1`):
+  - **QUIC `Q1` (`cov-Q1`):** lật từ `0/1` (`gen-56`) → **`1/1 = 100% STRICT`** (`ngtcp2_accept:10230-10231`, `executed_in_fail=True`),
+    `Audit Strategist` kích hoạt **dừng sớm ngay Hiệp 1 (`wave2=False`)**, chỉ tốn **123 giây & 280k token** (nhanh gần gấp 3 và
+    tiết kiệm ~92k token so với `v3.0` Debate 344s / 372k), `leak_scan.clean = True`.
+  - **OpenSSL `OU4`:** `VIOLATION (V2)`, `leak_scan.clean = True`; `strategist_finisher` đã chủ động rời khỏi
+    `tls13_validate_record_header` sang tầng khác (`tls_common.c:1094-1099`, `wrong_stage=False`).
+motivation: >
+  Giải quyết 2 nút thắt đo được ngay sau `gen-56` (ngân sách Hiệp 1 bị bóp quá hẹp và thiếu cổng chặn cứng `FORBIDDEN_FAILED_SITE`).
+invariants_touched: []
+metrics_before:
+  strategist_quic_q1_strict: 0.0
+  v30_debate_quic_q1_seconds: 344
+  v30_debate_quic_q1_tokens: 372072
+metrics_after:
+  strategist_quic_q1_strict: 1.0
+  strategist_quic_q1_seconds: 123
+  strategist_quic_q1_tokens: 280403
+  strategist_quic_q1_wave2_triggered: false
+  live_2_leak_scan_clean: 1.0

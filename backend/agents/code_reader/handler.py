@@ -94,6 +94,11 @@ _CONSENSUS_LINE_SLACK = 10
 # Chiến lược gia (gen-56): ngưỡng chọn đội hình.
 _CLEAR_HOTSPOT_OCHIAI = 0.7
 _LARGE_CODEBASE_FILES = 100
+# Ngân sách mỗi mũi đợt 1 và mũi kết liễu (gen-57): mức thấp hơn làm mũi cạn token trên kho C lớn, không kịp nộp.
+_FRONT_TOOL_CALLS = 12
+_FRONT_TOKENS = 125_000
+_FINISHER_TOKENS = 130_000
+_FORBIDDEN_LINE_SLACK = 5
 # Gói đối chất mang nhãn DERIVED: chuỗi do mô hình vùng cách ly nộp chỉ qua khi là một token không khoảng trắng.
 _PACKET_TOKEN = re.compile(r"[A-Za-z0-9_.:#=+\-/(),~*]{1,200}")
 
@@ -455,7 +460,12 @@ class LocationHandler:
             ),
         )
         return [
-            {"name": name, "max_tool_calls": 11, "max_tokens": 85_000, "instruction": common + plan + closing}
+            {
+                "name": name,
+                "max_tool_calls": _FRONT_TOOL_CALLS,
+                "max_tokens": _FRONT_TOKENS,
+                "instruction": common + plan + closing,
+            }
             for name, plan in plans
         ]
 
@@ -477,7 +487,8 @@ class LocationHandler:
                 {
                     **specs[0],
                     "name": "single_strike",
-                    "max_tokens": 110_000,
+                    "max_tool_calls": _FRONT_TOOL_CALLS,
+                    "max_tokens": _FRONT_TOKENS,
                     "instruction": (
                         "Trinh sát đã có manh mối: kiểm chứng TRƯỚC `code.coverage_hotspots` và mốc cùng loại trong "
                         "`memory.codebase_map` bằng `code__read` (đây là gợi ý, không phải kết luận). Nếu không khớp thì "
@@ -488,7 +499,9 @@ class LocationHandler:
         elif formation == "tri_front_assault":
             fronts = self._assault_fronts(inv)
         else:
-            fronts = [{**spec, "max_tokens": 100_000} for spec in specs[:2]]
+            fronts = [
+                {**spec, "max_tool_calls": _FRONT_TOOL_CALLS, "max_tokens": _FRONT_TOKENS} for spec in specs[:2]
+            ]
 
         req_id = inv.requirement.requirement_id
         t3s = [e.payload for e in self._rt.store.for_requirement(req_id) if isinstance(e.payload, T3Payload)]
@@ -525,10 +538,27 @@ class LocationHandler:
                     reasons.append("not_executed_in_fail")
                 if reasons and site["file"] is not None:
                     forbidden.append({**site, "reasons": reasons})
-            return {
+
+            def _check_forbidden(out: BaseModel) -> Sequence[str]:
+                if not isinstance(out, LocationClaim):
+                    return ()
+                for f in forbidden:
+                    if (
+                        out.file == f["file"]
+                        and out.line_start <= f["line_end"] + _FORBIDDEN_LINE_SLACK
+                        and f["line_start"] <= out.line_end + _FORBIDDEN_LINE_SLACK
+                    ):
+                        return [
+                            f"FORBIDDEN_FAILED_SITE: vị trí `{out.file}:{out.line_start}-{out.line_end}` đã bị Hiệp 1 "
+                            f"đánh dấu sai ({','.join(f['reasons'])}). Cấm nộp lại vị trí này — hãy dùng "
+                            "`code__call_chain` hoặc `code__grep` tìm tầng/hàm xử lý khác!"
+                        ]
+                return ()
+
+            finisher: dict[str, Any] = {
                 "name": "strategist_finisher",
-                "max_tool_calls": 12,
-                "max_tokens": 115_000,
+                "max_tool_calls": _FRONT_TOOL_CALLS,
+                "max_tokens": _FINISHER_TOKENS,
                 "extra_focus": {"strategist_sitrep": sitrep, "forbidden_failed_sites": forbidden},
                 "instruction": (
                     f"Vai trò MŨI KẾT LIỄU (Blind-Spot Finisher): T3 chứng minh `{diag.signature}`. "
@@ -542,6 +572,9 @@ class LocationHandler:
                     "Trả `LocationClaim@1`, chỉ dẫn những dòng đã đọc trong phiên này."
                 ),
             }
+            if forbidden:
+                finisher["output_check_extra"] = _check_forbidden
+            return finisher
 
         return {
             "formation": formation,

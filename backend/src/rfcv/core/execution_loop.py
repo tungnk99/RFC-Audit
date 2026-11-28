@@ -900,8 +900,14 @@ class ExecutionLoop:
         session.max_tokens = max_toks
         session.shown_lines |= seed_shown
         precheck: Any = getattr(handler, "precheck", None)
-        if precheck is not None:
+        # Đội hình có thể gắn thêm cổng kiểm tra riêng cho một nhánh; lỗi của nó được nối sau lỗi của `precheck`.
+        extra_check = cast("Callable[[BaseModel], Sequence[str]] | None", spec.get("output_check_extra"))
+        if precheck is not None and extra_check is not None:
+            session.output_check = lambda out: [*precheck(inv, out, session), *extra_check(out)]
+        elif precheck is not None:
             session.output_check = lambda out: precheck(inv, out, session)
+        elif extra_check is not None:
+            session.output_check = extra_check
         started = time.monotonic()
         outcome = await self._runner.run(env, context, session)
         duration_ms = int((time.monotonic() - started) * 1000)

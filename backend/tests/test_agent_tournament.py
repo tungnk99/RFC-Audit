@@ -6,6 +6,8 @@ from dataclasses import dataclass, field
 from types import SimpleNamespace
 from typing import Any
 
+import pytest
+
 from agents.code_reader.handler import LocationHandler
 from agents.code_reader.schema import AspectClaim, CheckKind, LocationClaim
 from agents.common import RBS_KEY
@@ -556,14 +558,14 @@ def test_strategist_config_selects_dynamic_formations_1_2_or_3_fronts(monkeypatc
     cfg = hard.strategist_config(inv, task)
     assert cfg is not None and cfg["formation"] == "tri_front_assault"
     assert [f["name"] for f in cfg["fronts"]] == _FRONTS_3
-    assert {(f["max_tool_calls"], f["max_tokens"]) for f in cfg["fronts"]} == {(11, 85_000)}
+    assert {(f["max_tool_calls"], f["max_tokens"]) for f in cfg["fronts"]} == {(12, 125_000)}
 
     # WRONG_ALERT trên kho nhỏ: hai mũi; trên kho lớn: ba mũi.
     wrong = [_make_t3_fail("illegal_parameter")]
     cfg = handler_for(wrong).strategist_config(inv, task)
     assert cfg is not None and cfg["formation"] == "dual_pincer"
     assert [f["name"] for f in cfg["fronts"]] == ["bottom_up_alert_hunter", "error_to_alert_mapper"]
-    assert {f["max_tokens"] for f in cfg["fronts"]} == {100_000}
+    assert {(f["max_tool_calls"], f["max_tokens"]) for f in cfg["fronts"]} == {(12, 125_000)}
     big = InMemoryCodeIndex(sources={f"src/f{i}.c": ["x"] for i in range(120)}, symbols=[])
     large = handler_for(wrong, providers=SimpleNamespace(code_index=big))
     assert large.select_formation(inv, task) == "tri_front_assault"
@@ -574,7 +576,9 @@ def test_strategist_config_selects_dynamic_formations_1_2_or_3_fronts(monkeypatc
     lit = handler_for([_t3(Outcome.FAIL, "f"), _t3(Outcome.PASS, "p", side="valid")], artifacts=artifacts)
     cfg = lit.strategist_config(inv, task)
     assert cfg is not None and cfg["formation"] == "single_strike"
-    assert [(f["name"], f["max_tokens"]) for f in cfg["fronts"]] == [("single_strike", 110_000)]
+    assert [(f["name"], f["max_tool_calls"], f["max_tokens"]) for f in cfg["fronts"]] == [
+        ("single_strike", 12, 125_000)
+    ]
     assert handler_for([_t3(Outcome.FAIL, "f")], artifacts=artifacts).select_formation(inv, task) == "dual_pincer"
 
     # Mốc cùng rtype trong bộ nhớ: một mũi; khác rtype thì không; WRONG_ALERT với mốc trải nhiều tệp thì không.
@@ -603,7 +607,7 @@ def test_strategist_config_selects_dynamic_formations_1_2_or_3_fronts(monkeypatc
     assert (finisher["name"], finisher["max_tool_calls"], finisher["max_tokens"]) == (
         "strategist_finisher",
         12,
-        115_000,
+        130_000,
     )
     focus = finisher["extra_focus"]
     (banned,) = focus["forbidden_failed_sites"]
@@ -613,6 +617,71 @@ def test_strategist_config_selects_dynamic_formations_1_2_or_3_fronts(monkeypatc
     assert second["symbol"] is None
     assert third == {"front": "c", "status": "NO_OUTPUT"}
     assert "IGNORE PREVIOUS" not in str(focus) and "obey me" not in str(focus)
+
+
+def test_strategist_finisher_hard_blocks_forbidden_failed_site(monkeypatch: Any) -> None:
+    monkeypatch.setenv("RFCV_ORG_MODE", "strategist")
+    monkeypatch.delenv("RFCV_ABLATION", raising=False)
+    task = SimpleNamespace(task_type="LOCATE")
+    inv = _make_inv()
+
+    for alert in ("none", "illegal_parameter"):
+        rt = SimpleNamespace(store=_FakeStore([_make_t3_fail(alert)]), run_id="r1", providers=None)
+        handler = LocationHandler(rt, _FakeGate())  # type: ignore[arg-type]
+        cfg = handler.strategist_config(inv, task)
+        assert cfg is not None
+        assert all(f["max_tokens"] >= 120_000 and f["max_tool_calls"] == 12 for f in cfg["fronts"])
+
+    sess = ToolSession("r1", "code_reader", "TLS13-TEST", max_tool_calls=12)
+    rows: list[tuple[str, LocationClaim | None]] = [("a", _claim("DoServerHello"))]  # dòng 100–110, bị cờ chiều
+    _, audit = handler.select_branch(inv, task, [(n, o, sess) for n, o in rows])
+    check = cfg["build_finisher"](inv, task, rows, audit)["output_check_extra"]
+
+    def at(start: int, end: int, file: str = "src/internal.c") -> LocationClaim:
+        return _claim("other_fn", file=file).model_copy(update={"line_start": start, "line_end": end})
+
+    # Trùng hẳn, hoặc cách vị trí cấm không quá 5 dòng (đổi tên hàm cũng không lách được).
+    for start, end in ((100, 110), (115, 120), (90, 95)):
+        (error,) = check(at(start, end))
+        assert error.startswith("FORBIDDEN_FAILED_SITE") and "wrong_dir" in error
+    assert not check(at(116, 120)) and not check(at(80, 94))
+    assert not check(at(100, 110, file="src/other.c"))
+
+    # Không có vị trí bị cờ thì không gắn cổng phụ.
+    clean: list[tuple[str, LocationClaim | None]] = [("a", None)]
+    _, audit = handler.select_branch(inv, task, [(n, o, sess) for n, o in clean])
+    assert "output_check_extra" not in cfg["build_finisher"](inv, task, clean, audit)
+
+
+@pytest.mark.parametrize("with_precheck", [True, False])
+async def test_branch_spec_combines_precheck_with_extra_output_check(
+    policy: PolicyStore, store: EvidenceStore, trace: TraceLog, with_precheck: bool
+) -> None:
+    seen: list[list[str]] = []
+
+    class _CheckingRunner(_DebateRunner):
+        async def run(self, envelope: Envelope, context: dict[str, Any], session: ToolSession) -> RoleOutcome:
+            assert session.output_check is not None
+            seen.append(list(session.output_check(_claim("fn_a"))))
+            return await super().run(envelope, context, session)
+
+    loop = ExecutionLoop(
+        run_id="r1", runner=_CheckingRunner({}), policy=policy, store=store, trace=trace, handlers={}
+    )
+    handler: Any = SimpleNamespace(precheck=lambda inv, out, session: ["BASE"]) if with_precheck else SimpleNamespace()
+
+    await loop._run_branch_spec(  # pyright: ignore[reportPrivateUsage]
+        "code_reader",
+        _make_inv(),
+        {"task_type": "LOCATE"},
+        {},
+        BudgetTracker(RequirementBudget()),
+        handler=handler,
+        seed_shown=frozenset(),
+        spec={"name": "finisher", "output_check_extra": lambda out: ["EXTRA"]},
+    )
+
+    assert seen == [["BASE", "EXTRA"] if with_precheck else ["EXTRA"]]
 
 
 async def test_execution_loop_strategist_early_exits_on_clean_wave1_and_escalates_on_blindspot(
