@@ -1,0 +1,8 @@
+requirement MASQUE-0004 from RFC9298§5#p4s2 modal MUST type C
+actor server
+state tunnel_open
+# HTTP/3 Datagram mang Context ID khác 0 chưa đăng ký phải bị bỏ qua im lặng, không được chuyển tiếp ra UDP đích.
+trigger receive(datagram) where datagram.context_id > 0
+expect tunnel_alive within 2000ms
+forbid forward_udp
+variants boundary(datagram.context_id, 2), random(datagram.context_id, k=3, stratified), valid_random(datagram.context_id, k=2)

@@ -67,6 +67,16 @@ GOOD = {
         EXPECT,
         bindings={"msg.number": "from_variant"},
     ),
+    "masque": scenario(
+        {"op": "connect", "args": {"alpn": "h3"}},
+        {"op": "complete_handshake", "args": {"protocol": "connect-udp"}},
+        {
+            "op": "send_msg",
+            "args": {"type": "capsule", "capsule_type": "$capsule.type", "payload": "rfcv", "probe_echo": True},
+        },
+        EXPECT,
+        bindings={"capsule.type": "from_variant"},
+    ),
 }
 
 

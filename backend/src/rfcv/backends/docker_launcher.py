@@ -70,6 +70,21 @@ KNOT_COMMAND = ("/sut/knotd", "-c", "/sut/knot.conf")
 DNSMASQ_COMMAND = ("/sut/dnsmasq", "--no-daemon", "--port=5353", "--no-resolv", "--address=/example.test/127.0.0.1")
 DROPBEAR_COMMAND = ("/sut/dropbear", "-F", "-E", "-R", "-p", "127.0.0.1:2222")
 NGTCP2_COMMAND = ("/sut/qtlsserver", "127.0.0.1", "4433", "/ref/key.pem", "/ref/cert.pem")
+MASQUE_GO_COMMAND = (
+    "/sut/masque-proxy",
+    "-t", "https://127.0.0.1:4433/.well-known/masque/udp/{target_host}/{target_port}/",
+    "-b", "127.0.0.1:4433",
+    "-k", "/sut/key.pem",
+    "-c", "/sut/cert.pem",
+)
+MASQUE_RS_COMMAND = (
+    "/sut/masque-server",
+    "--config", "/sut/masque.toml",
+    "--listen", "127.0.0.1:4433",
+    "--cert", "/sut/cert.pem",
+    "--key", "/sut/key.pem",
+)
+MASQUE_REF_COMMAND = ("python3", "/sut/ref_masque_server.py", "4433", "/sut/cert.pem", "/sut/key.pem")
 
 
 def default_specs(
@@ -121,6 +136,21 @@ def default_specs(
             NGTCP2_COMMAND, "/sut", "/sut/.rev", sut_commit if sut_impl == "ngtcp2" else None, port=4433, udp=True,
         ),
         "ngtcp2-ref": ServerSpec("rfcv/sut-ngtcp2:head", NGTCP2_COMMAND, "/sut", "/sut/.rev", None, port=4433, udp=True),
+        "masque-go": ServerSpec(
+            sut_image if sut_impl == "masque-go" and sut_image else (
+                f"rfcv/sut-masque-go:{sut_commit[:12]}" if sut_impl == "masque-go" and sut_commit else "rfcv/sut-masque-go:head"
+            ),
+            MASQUE_GO_COMMAND, "/sut", "/sut/.rev", sut_commit if sut_impl == "masque-go" else None, port=4433, udp=True,
+        ),
+        "masque-go-ref": ServerSpec("rfcv/sut-masque-go:head", MASQUE_GO_COMMAND, "/sut", "/sut/.rev", None, port=4433, udp=True),
+        "masque-rs": ServerSpec(
+            sut_image if sut_impl == "masque-rs" and sut_image else (
+                f"rfcv/sut-masque-rs:{sut_commit[:12]}" if sut_impl == "masque-rs" and sut_commit else "rfcv/sut-masque-rs:head"
+            ),
+            MASQUE_RS_COMMAND, "/sut", "/sut/.rev", sut_commit if sut_impl == "masque-rs" else None, port=4433, udp=True,
+        ),
+        "masque-rs-ref": ServerSpec("rfcv/sut-masque-rs:head", MASQUE_RS_COMMAND, "/sut", "/sut/.rev", None, port=4433, udp=True),
+        "masque-ref": ServerSpec("rfcv/ref-masque:latest", MASQUE_REF_COMMAND, "/sut", None, None, port=4433, udp=True),
     }  # fmt: skip
     if sut_impl == "openssl":
         specs["openssl"] = ServerSpec(

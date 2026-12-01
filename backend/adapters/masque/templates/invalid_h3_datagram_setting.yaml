@@ -1,0 +1,11 @@
+id: masque.settings.invalid_h3_datagram
+requirement_types: [B]
+rfc_refs: ["RFC9297§2.1.1"]
+checks_behavior: "SETTINGS_H3_DATAGRAM > 1 -> đóng kết nối với H3_SETTINGS_ERROR"
+variant_class: length_bound
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3", h3_datagram: "$settings.h3_datagram"}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {settings.h3_datagram: from_variant}
+oracle: {pass: "h3_settings_error and close", fail: "accepted or wrong error", error: "sanity_failed"}

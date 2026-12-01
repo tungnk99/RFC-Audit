@@ -1,0 +1,12 @@
+id: masque.header.non_bool_capsule_protocol
+requirement_types: [C]
+rfc_refs: ["RFC9297§3.4"]
+checks_behavior: "CONNECT-UDP với Capsule-Protocol: 1 (không phải Boolean) -> bỏ qua header và trả 2xx"
+variant_class: malformed_encoding
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3"}}
+  - {op: send_msg, args: {type: connect_udp, method: CONNECT, protocol: connect-udp, target_host: "127.0.0.1", target_port: "echo", capsule_protocol: "$capsule.protocol_int"}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {capsule.protocol_int: from_variant}
+oracle: {pass: "2xx response", fail: "4xx response", error: "sanity_failed"}

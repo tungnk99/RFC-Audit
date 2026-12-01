@@ -1,0 +1,8 @@
+requirement MASQUE-0007 from RFC9298§3#p6s1 modal MUST type B
+actor server
+state connected
+# target_port = 0 không phải cổng UDP đích hợp lệ [1..65535] và phải bị từ chối (không trả 2xx).
+trigger receive(request) where target.port < 1
+expect send_response(status_4xx) within 2000ms
+forbid send_response(status_2xx)
+variants boundary(target.port, 0), min(target.port)
