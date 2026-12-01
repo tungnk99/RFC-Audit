@@ -215,7 +215,7 @@ def call_llm_discover(
     payload: dict[str, Any] = {
         "model": model,
         "temperature": 0,
-        "max_tokens": 4096,
+        "max_tokens": 8192,
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -242,11 +242,35 @@ def call_llm_discover(
     content = raw["choices"][0]["message"]["content"]
     usage = raw.get("usage", {})
 
-    # Extract JSON block (handles ```json ... ``` fences)
-    m = re.search(r"\{.*\}", content, flags=re.DOTALL)
+    # Extract JSON block (handles ```json ... ``` fences and truncated arrays)
+    m = re.search(r"\{.*", content, flags=re.DOTALL)
     if not m:
         raise ValueError(f"LLM did not return JSON: {content[:300]}")
-    parsed = json.loads(m.group(0))
+    raw_json = m.group(0)
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError:
+        # Recover complete hypothesis objects before truncation point
+        dec = json.JSONDecoder()
+        arr_idx = raw_json.find("[")
+        recovered: list[dict[str, Any]] = []
+        if arr_idx != -1:
+            pos = arr_idx + 1
+            while pos < len(raw_json):
+                while pos < len(raw_json) and raw_json[pos] in " \t\r\n,":
+                    pos += 1
+                if pos >= len(raw_json) or raw_json[pos] != "{":
+                    break
+                try:
+                    obj, end = dec.raw_decode(raw_json, pos)
+                    if isinstance(obj, dict):
+                        recovered.append(obj)
+                    pos = end
+                except json.JSONDecodeError:
+                    break
+        if not recovered:
+            raise
+        parsed = {"hypotheses": recovered}
     hyps: list[Hypothesis] = []
     for idx, h in enumerate(parsed.get("hypotheses", []), 1):
         hyps.append(
