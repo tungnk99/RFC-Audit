@@ -1,0 +1,7 @@
+requirement MASQUE-0010 from RFC9297§3.5#p3s1 modal MUST type C
+actor server
+state tunnel_open
+# DATAGRAM Capsule (type 0x00, Context ID 0) trên luồng yêu cầu phải có cùng ngữ nghĩa như QUIC DATAGRAM và chuyển tiếp UDP.
+trigger receive(capsule) where capsule.type == 0
+expect forward_udp within 2000ms
+variants boundary(capsule.type, 0)

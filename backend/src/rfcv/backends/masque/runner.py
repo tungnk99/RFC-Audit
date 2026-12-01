@@ -225,6 +225,7 @@ async def _open_connect_udp(
     target_host: str = "127.0.0.1",
     target_port: str | int = "echo",
     capsule_protocol: str | None = "?1",
+    content_type: str | None = None,
     timeout_s: float = 2.0,
 ) -> tuple[int, int | None, str]:
     actual_port = str(echo_port) if str(target_port) == "echo" else str(target_port)
@@ -244,6 +245,8 @@ async def _open_connect_udp(
         headers.append((b":protocol", str(protocol_hdr).encode("ascii")))
     if capsule_protocol is not None and str(capsule_protocol) != "":
         headers.append((b"capsule-protocol", str(capsule_protocol).encode("ascii")))
+    if content_type is not None and str(content_type) != "":
+        headers.append((b"content-type", str(content_type).encode("ascii")))
 
     stream_id = proto._quic.get_next_available_stream_id(is_unidirectional=False)
     proto.http.send_headers(stream_id=stream_id, headers=headers, end_stream=False)
@@ -397,30 +400,39 @@ async def _run_async(req: dict[str, Any]) -> dict[str, Any]:
                     target_host=str(req.get("target_host", "127.0.0.1")),
                     target_port=req.get("target_port", "echo"),
                     capsule_protocol=req.get("capsule_protocol", "?1"),
+                    content_type=req.get("content_type"),
                     timeout_s=timeout_s,
                 )
                 trigger_reached = True
             elif action == "capsule":
                 assert stream_id is not None
+                before_udp = len(udp_proto.received)
                 ctype = int(req.get("capsule_type", 0x17))
                 raw_payload = str(req.get("payload", "rfcv-capsule")).encode("utf-8")
                 truncate_bytes = int(req.get("truncate_bytes", 0))
-                fin = bool(req.get("fin", False))
-                declared_len = len(raw_payload)
-                actual_payload = raw_payload[: max(0, len(raw_payload) - truncate_bytes)]
-                capsule_bytes = encode_varint(ctype) + encode_varint(declared_len) + actual_payload
+                fin = bool(req.get("fin", truncate_bytes > 0))
+                if ctype == 0 and truncate_bytes == 0 and not fin:
+                    # RFC 9297 §3.5 DATAGRAM Capsule: payload starts with Context ID varint (0) + UDP payload
+                    cap_value = encode_varint(int(req.get("context_id", 0))) + raw_payload
+                    capsule_bytes = encode_varint(0) + encode_varint(len(cap_value)) + cap_value
+                else:
+                    declared_len = len(raw_payload)
+                    actual_payload = raw_payload[: max(0, len(raw_payload) - truncate_bytes)]
+                    capsule_bytes = encode_varint(ctype) + encode_varint(declared_len) + actual_payload
                 proto.http.send_data(stream_id=stream_id, data=capsule_bytes, end_stream=fin)
                 proto.transmit()
                 trigger_reached = True
                 await _wait_for_condition(
                     proto,
                     lambda: (
-                        stream_id in proto.stream_resets
+                        len(udp_proto.received) > before_udp
+                        or stream_id in proto.stream_resets
                         or stream_id in proto.stream_ended
                         or proto.conn_terminated is not None
                     ),
                     min(timeout_s, 1.0),
                 )
+                udp_forwarded = len(udp_proto.received) > before_udp
                 if req.get("probe_echo", False) and proto.conn_terminated is None and stream_id not in proto.stream_resets:
                     tunnel_alive_after = await _send_udp_probe(proto, stream_id, b"rfcv-after-cap", timeout_s=1.0)
                     echo_received = tunnel_alive_after

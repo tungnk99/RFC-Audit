@@ -1,0 +1,8 @@
+requirement MASQUE-0012 from RFC9298§3.4#p3s1 modal MUST type C
+actor server
+state connected
+# Yêu cầu CONNECT với :protocol không phải connect-udp phải bị từ chối (không trả 2xx).
+trigger receive(request) where request.bad_protocol == 1
+expect send_response(status_5xx) within 2000ms
+forbid send_response(status_2xx)
+variants boundary(request.bad_protocol, 1)

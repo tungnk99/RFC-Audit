@@ -85,6 +85,7 @@ MASQUE_RS_COMMAND = (
     "--key", "/sut/key.pem",
 )
 MASQUE_REF_COMMAND = ("python3", "/sut/ref_masque_server.py", "4433", "/sut/cert.pem", "/sut/key.pem")
+VOLTO_COMMAND = ("/sut/volto", "--config", "/sut/volto.toml")
 
 
 def default_specs(
@@ -151,6 +152,12 @@ def default_specs(
         ),
         "masque-rs-ref": ServerSpec("rfcv/sut-masque-rs:head", MASQUE_RS_COMMAND, "/sut", "/sut/.rev", None, port=4433, udp=True),
         "masque-ref": ServerSpec("rfcv/ref-masque:latest", MASQUE_REF_COMMAND, "/sut", None, None, port=4433, udp=True),
+        "volto": ServerSpec(
+            sut_image if sut_impl == "volto" and sut_image else (
+                f"rfcv/sut-volto:{sut_commit[:12]}" if sut_impl == "volto" and sut_commit else "rfcv/sut-volto:head"
+            ),
+            VOLTO_COMMAND, "/sut", "/sut/.rev", sut_commit if sut_impl == "volto" else None, port=4433, udp=True,
+        ),
     }  # fmt: skip
     if sut_impl == "openssl":
         specs["openssl"] = ServerSpec(

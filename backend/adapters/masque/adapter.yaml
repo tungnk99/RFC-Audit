@@ -44,6 +44,10 @@ field_domains:
   target.port: {min: 0, max: 70000, canonical: [65536]}
   capsule.type: {min: 0, max: 65535, canonical: [23]}
   capsule.protocol_int: {min: 0, max: 10, canonical: [1]}
+  capsule.protocol_bool: {min: 0, max: 1, canonical: [0]}
+  header.content_type_present: {min: 0, max: 1, canonical: [1]}
+  request.bad_method: {min: 0, max: 1, canonical: [1]}
+  request.bad_protocol: {min: 0, max: 1, canonical: [1]}
   datagram.context_id: {min: 0, max: 65535, canonical: [2]}
   settings.h3_datagram: {min: 0, max: 255, canonical: [2]}
 
@@ -70,7 +74,7 @@ sut:
   recipe: sut/masque-go.yaml
   start: {role: server, port: 4433}
 
-references: ["masque-ref@latest"]
+references: ["volto@v1.8.11"]
 
 code_scope:
   include: ["*.go", "cmd/**", "src/**"]

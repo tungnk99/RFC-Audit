@@ -91,9 +91,9 @@ class MasqueRefServerProtocol(QuicConnectionProtocol):
             if method != "CONNECT" or proto != "connect-udp":
                 self._send_status(event.stream_id, 400, end_stream=True)
                 return
-            # RFC 9297 §3.4: Capsule-Protocol must be Boolean; non-Boolean MUST be handled as if absent!
-            cap = hdrs.get("capsule-protocol")
-            if cap is not None and cap == "?0":
+            # RFC 9297 §3.4: Capsule-Protocol must be Boolean; non-Boolean AND ?0 MUST be handled as if absent!
+            # RFC 9297 §3.2: Capsule Protocol MUST NOT be used with Content-Length, Content-Type, or Transfer-Encoding.
+            if any(h in hdrs for h in ("content-length", "content-type", "transfer-encoding")):
                 self._send_status(event.stream_id, 400, end_stream=True)
                 return
             m = URI_RE.match(path)
@@ -126,7 +126,15 @@ class MasqueRefServerProtocol(QuicConnectionProtocol):
                 clen, off = l_dec
                 if len(buf) < off + clen:
                     break
+                cap_payload = bytes(buf[off : off + clen])
                 del buf[: off + clen]
+                # RFC 9297 §3.5: DATAGRAM (0x00) Capsule carries Context ID + UDP payload
+                if _ctype == 0:
+                    cdec = decode_varint(cap_payload, 0)
+                    if cdec is not None and cdec[0] == 0:
+                        pair = self.tunnels.get(event.stream_id)
+                        if pair is not None:
+                            pair[0].sendto(cap_payload[cdec[1] :])
             # RFC 9297 §3.3: truncated capsule on FIN MUST abort stream with H3_MESSAGE_ERROR
             if event.stream_ended:
                 if len(buf) > 0:
