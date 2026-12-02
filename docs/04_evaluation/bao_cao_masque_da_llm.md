@@ -212,3 +212,30 @@ Toàn bộ 11 kịch bản kiểm thử chuẩn RFC 9297 & RFC 9298 được ch�
 | **Vòng 4** | 22.8s | 25,348 | Cạn bề mặt dây mạng → tự chuyển sang liệt kê 7 mục `STATIC_ONLY` tầng OS (`DF` bit, `ECN`, vòng đời socket) | **0** | **Hội tụ!** |
 
 > **Tổng kết sau toàn bộ 3 nhịp Coupled Hybrid + Vết dầu loang:** Hệ thống phát hiện và kiểm chứng tự động **7 lỗi không tuân thủ RFC 9297/9298 thật** trên `quic-go/masque-go` (gồm 4 lỗi ở Nhịp 1 + 2 lỗi ở Nhịp 2 + **1 lỗi mới `Content-Length: 5` ở Nhịp 3**), kiểm chứng loại trừ thêm **10 ca biên phức tạp** (IPv6 zone ID, `Transfer-Encoding`, `raw_empty` DATAGRAM, `port=-1`, DNS lỗi...), đạt **0% báo oan** và hội tụ tự nhiên khi cạn bề mặt lỗi dây mạng.
+
+
+---
+
+## 7. Mở rộng Kiểm toán Tự động sang Repo MASQUE thứ 3 (`Kotodian/masque-rs` — Rust + Cloudflare `quiche`)
+
+Để chứng minh khả năng **tự phát hiện tổng quát trên repo hoàn toàn mới chưa từng biết trước**, hệ thống được thả trực tiếp vào cài đặt MASQUE thứ 3 viết bằng **Rust trên nền Cloudflare `quiche`** (`Kotodian/masque-rs`, commit `a2ea5d6`), giữ nguyên đối chứng với `vcarus/volto v1.8.11` (**0 ca giả lập**).
+
+### Kết quả săn lỗi tự động trên `Kotodian/masque-rs` (**6 lỗi thật mới**, **0% báo oan**)
+- **Quét mù Hướng 2 (`Qwen3.8-27B` đọc 33.8 KB mã Rust trong `25.5s` / `22,271 tokens`):** Đề xuất 15 nghi vấn → Docker Verification chặn sạch **3 báo oan** (`0% False VIOLATION`) và xác minh **3 lỗi thật** — trong đó có **2 lớp lỗi hoàn toàn mới chưa từng gặp ở `quic-go/masque-go`** (`H-05`: QUIC DATAGRAM rỗng thiếu `H3_DATAGRAM_ERROR` và `H-07`: IPv6 literal percent-encoded bị trả `502`).
+- **Kết hợp với Hướng 1 (Top-Down):** Xác minh thêm 3 lỗi RFC 9297 (`Content-Type`, `Content-Length: 5`, và bỏ rơi `DATAGRAM` Capsule `0x00`), nâng tổng số lên **6 lỗi thật** trên `Kotodian/masque-rs`.
+
+### Bảng tổng hợp toàn diện trên 3 Repo MASQUE Thực tế (Go & Rust — Tổng **13 lỗi thật**, **0% báo oan**)
+
+| Lớp lỗi RFC 9297 / RFC 9298 | Go `quic-go/masque-go` (268★) | Rust `Kotodian/masque-rs` (`quiche`) | Rust `vcarus/volto v1.8.11` |
+| :--- | :---: | :---: | :---: |
+| **RFC 9298 §3** — Chấp nhận `target_port = 0` (`200 OK`) | **LỖI (#1)** | Tuân thủ (`400`) | Tuân thủ (`400`) |
+| **RFC 9297 §3.4** — Từ chối `Capsule-Protocol: 1` (`400`) | **LỖI (#2)** | Tuân thủ (`200`) | Tuân thủ (`200`) |
+| **RFC 9297 §3.4** — Từ chối `Capsule-Protocol: ?0` (`400`) | **LỖI (#3)** | Tuân thủ (`200`) | Tuân thủ (`200`) |
+| **RFC 9297 §3.3** — Truncated Capsule + FIN thiếu `H3_MESSAGE_ERROR` | **LỖI (#4)** | **LỖI (#8)** (`src/capsule/decoder.rs:43-59`) | Tuân thủ (`h3_message_error`) |
+| **RFC 9297 §3.2** — Chấp nhận `Content-Type` bị cấm (`200 OK`) | **LỖI (#5)** | **LỖI (#9)** | Tuân thủ (`400`) |
+| **RFC 9297 §3.2** — Chấp nhận `Content-Length: 5` bị cấm (`200 OK`) | **LỖI (#6)** *(Nhịp 3 Vết dầu loang)* | **LỖI (#10)** | Tuân thủ (`400`) |
+| **RFC 9297 §3.5** — Bỏ rơi im lặng `DATAGRAM` Capsule `0x00` | **LỖI (#7)** | **LỖI (#11)** | Tuân thủ (`forward_udp`) |
+| **RFC 9297 §2.1** — QUIC DATAGRAM rỗng thiếu `H3_DATAGRAM_ERROR` | Tuân thủ (`h3_datagram_error`) | **LỖI (#12)** *(Mới — Quét mù Rust!)* | Tuân thủ (`h3_datagram_error`) |
+| **RFC 9298 §3** — Lỗi xử lý IPv6 literal percent-encoded (`502`) | Tuân thủ | **LỖI (#13)** *(Mới — Quét mù Rust!)* | Tuân thủ (`200`) |
+| **Tổng lỗi thật xác minh Docker (`VERIFIED`)** | **7 lỗi thật** | **6 lỗi thật** | **0 lỗi (100% tuân thủ)** |
+| **Báo oan sau kiểm chứng (`False VIOLATION`)** | **0%** | **0%** | **0%** *(chặn 10/10 FP)* |

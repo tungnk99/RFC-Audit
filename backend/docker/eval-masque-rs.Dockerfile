@@ -9,7 +9,7 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 RUN git clone --depth 1 --branch "${REV}" --quiet https://github.com/Kotodian/masque-rs.git /src/masque-rs \
  && git -C /src/masque-rs rev-parse HEAD > /src/REV
 WORKDIR /src/masque-rs
-RUN cargo build --release --bin masque-server
+RUN cargo build --release --bin masque
 
 FROM debian:bookworm-slim
 RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-pip openssl \
@@ -18,7 +18,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends python3 python3
  && mkdir -p /sut \
  && openssl req -x509 -newkey rsa:2048 -keyout /sut/key.pem -out /sut/cert.pem \
     -days 365 -nodes -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1,DNS:localhost"
-COPY --from=build /src/masque-rs/target/release/masque-server /sut/masque-server
+COPY --from=build /src/masque-rs/target/release/masque /sut/masque-server
 COPY --from=build /src/REV /sut/.rev
 RUN cat <<'EOF' > /sut/masque.toml
 [server]

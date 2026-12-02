@@ -86,6 +86,7 @@ MASQUE_RS_COMMAND = (
 )
 MASQUE_REF_COMMAND = ("python3", "/sut/ref_masque_server.py", "4433", "/sut/cert.pem", "/sut/key.pem")
 VOLTO_COMMAND = ("/sut/volto", "--config", "/sut/volto.toml")
+VPROXY_COMMAND = ("/sut/vproxy", "run", "--bind", "127.0.0.1:4433", "quic", "--tls-cert", "/sut/cert.pem", "--tls-key", "/sut/key.pem")
 
 
 def default_specs(
@@ -157,6 +158,12 @@ def default_specs(
                 f"rfcv/sut-volto:{sut_commit[:12]}" if sut_impl == "volto" and sut_commit else "rfcv/sut-volto:head"
             ),
             VOLTO_COMMAND, "/sut", "/sut/.rev", sut_commit if sut_impl == "volto" else None, port=4433, udp=True,
+        ),
+        "vproxy": ServerSpec(
+            sut_image if sut_impl == "vproxy" and sut_image else (
+                f"rfcv/sut-vproxy:{sut_commit[:12]}" if sut_impl == "vproxy" and sut_commit else "rfcv/sut-vproxy:head"
+            ),
+            VPROXY_COMMAND, "/sut", "/sut/.rev", sut_commit if sut_impl == "vproxy" else None, port=4433, udp=True,
         ),
     }  # fmt: skip
     if sut_impl == "openssl":
