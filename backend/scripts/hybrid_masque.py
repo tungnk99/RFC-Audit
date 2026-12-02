@@ -148,13 +148,20 @@ def _run_feedback_round(
     sut_impl: str,
     ref_impl: str,
     round_num: int,
+    user_feedback: str = "",
+    deep_thinking: bool = False,
 ) -> tuple[list[dm.Hypothesis], dict[str, Any]]:
-    """Nhịp 3+: Oil-Spill Ripple Expansion (Vết dầu loang) — expands outward to uncovered functions & adjacent RFC clauses."""
+    """Nhịp 3+: Oil-Spill Ripple Expansion (Vết dầu loang) with optional Human-in-the-Loop user_feedback."""
     import urllib.request
 
     hotspots_text = json.dumps(verified_summary, indent=2, ensure_ascii=False)
     refuted_text = json.dumps(refuted_summary, indent=2, ensure_ascii=False)
     uncovered_text = "\n".join(f"  - {fn}" for fn in uncovered_functions)
+    feedback_block = (
+        f"\n=== HUMAN-IN-THE-LOOP USER FEEDBACK (HIGHEST PRIORITY GUIDANCE) ===\n{user_feedback}\n"
+        if user_feedback.strip()
+        else ""
+    )
 
     system_prompt = (
         f"You are a senior IETF protocol auditor running Round {round_num} of an OIL-SPILL RIPPLE EXPANSION "
@@ -179,6 +186,7 @@ def _run_feedback_round(
     )
     user_prompt = (
         f"{dm.PROBE_CATALOG_DOC}\n\n"
+        f"{feedback_block}"
         f"=== OIL-SPILL CENTER: ALREADY VERIFIED BUGS (DO NOT REPEAT!) ===\n{hotspots_text}\n\n"
         f"=== OIL-SPILL RING 1: UNCOVERED FUNCTIONS TO EXPAND INTO ===\n{uncovered_text}\n\n"
         f"=== ALREADY REFUTED FALSE POSITIVES (DO NOT REPEAT!) ===\n{refuted_text}\n\n"
@@ -196,7 +204,7 @@ def _run_feedback_round(
             {"role": "user", "content": user_prompt},
         ],
     }
-    if "deepseek" in model.lower():
+    if "deepseek" in model.lower() and not deep_thinking:
         payload["thinking"] = {"type": "disabled"}
 
     req = urllib.request.Request(
@@ -274,10 +282,18 @@ def main() -> None:
     ap.add_argument("--discover-model", default="Qwen3.8-27B")
     ap.add_argument("--base-url", default="https://mkp-api.fptcloud.com/v1")
     ap.add_argument("--api-key-env", default="FPT_API_KEY")
-    ap.add_argument("--feedback-rounds", type=int, default=6, help="Max Nhịp 3+ feedback-guided discovery rounds")
+    ap.add_argument("--mode", default="balanced", choices=("fast", "balanced", "deep"), help="Audit depth: fast (Nhịp 1 only), balanced (Nhịp 1->2->3), deep (Nhịp 1->2->3+ deep thinking)")
+    ap.add_argument("--feedback-rounds", type=int, default=None, help="Max Nhịp 3+ Oil-Spill rounds (defaults: fast=0, balanced=4, deep=10)")
     ap.add_argument("--patience", type=int, default=3, help="Consecutive zero-new-bug rounds before convergence stop")
+    ap.add_argument("--max-tokens", type=int, default=0, help="Optional token budget cap for Nhịp 3+ (0 = unlimited)")
+    ap.add_argument("--resume", default="", help="Path to previous hybrid out_dir to resume Nhịp 3+ without re-running Nhịp 1/2")
+    ap.add_argument("--user-feedback", default="", help="Human-in-the-Loop guidance injected into Nhịp 3+ Oil-Spill rounds")
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
+
+    if args.feedback_rounds is None:
+        args.feedback_rounds = {"fast": 0, "balanced": 4, "deep": 10}[args.mode]
+    deep_thinking = args.mode == "deep"
 
     out_dir = Path(args.out)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -287,128 +303,152 @@ def main() -> None:
         raise SystemExit(f"Missing API key env var: {args.api_key_env}")
 
     t_start = time.monotonic()
-
-    # ==================== NHỊP 1: BOTTOM-UP SCOUT ====================
-    print("=== [NHỊP 1] Bottom-Up Code-Driven Discovery + Docker Verification ===", flush=True)
-    t1_0 = time.monotonic()
     rfc_catalog = dm.extract_rfc_normative_catalog(ROOT / "inputs" / "rfc")
     source_code = dm.harvest_protocol_source(Path(args.code_root))
-    hyps, s1_meta = dm.call_llm_discover(
-        base_url=args.base_url,
-        api_key=api_key,
-        model=args.discover_model,
-        rfc_catalog=rfc_catalog,
-        source_code=source_code,
-    )
-    hyps = asyncio.run(dm.verify_hypotheses(hyps, sut_impl=args.sut, ref_impl=args.ref))
-    s1_seconds = round(time.monotonic() - t1_0, 2)
-    s1_verified = [h for h in hyps if h.status == "VERIFIED_VIOLATION"]
-    s1_refuted = [h for h in hyps if h.status == "REFUTED_FALSE_POSITIVE"]
-
-    # Build Verified Shared State (Codebase Map + Covered Requirements)
     src_dir = Path(args.source)
     all_rbs = sorted(src_dir.glob("*.rbs"))
+
     covered_map: dict[str, dict[str, Any]] = {}
     remaining_rbs: list[Path] = []
-    for rbs in all_rbs:
-        rid = rbs.stem
-        matched = _match_rbs_to_stage1(rid, s1_verified)
-        if matched is not None:
-            covered_map[rid] = {
-                "stage": "Stage 1 (Bottom-Up)",
-                "hypothesis_id": matched.id,
-                "rfc_ref": matched.rfc_ref,
-                "location": f"{matched.file}:{matched.line_start}-{matched.line_end} ({matched.symbol})",
-                "sut_obs": matched.sut_obs,
-                "ref_obs": matched.ref_obs,
-                "root_cause": matched.root_cause,
-                "suggested_patch": matched.suggested_patch,
-            }
-        else:
-            remaining_rbs.append(rbs)
-
-    shared_state = {
-        "stage1_model": args.discover_model,
-        "stage1_seconds": s1_seconds,
-        "stage1_tokens": s1_meta["total_tokens"],
-        "stage1_proposed": len(hyps),
-        "stage1_verified": len(s1_verified),
-        "stage1_refuted_fp": len(s1_refuted),
-        "codebase_map": sorted({f"{h.file}::{h.symbol}" for h in s1_verified}),
-        "covered_by_stage1": list(covered_map.keys()),
-        "delegated_to_stage2": [p.stem for p in remaining_rbs],
-    }
-    (out_dir / "shared_state.json").write_text(json.dumps(shared_state, indent=2, ensure_ascii=False), encoding="utf-8")
-    print(f"[NHỊP 1 DONE] {s1_seconds}s | {s1_meta['total_tokens']} tok | verified={len(s1_verified)} | refuted_fp={len(s1_refuted)} | delegated_to_stage2={shared_state['delegated_to_stage2']}", flush=True)
-
-    # ==================== NHỊP 2: TARGETED TOP-DOWN AUDIT ====================
-    print("\n=== [NHỊP 2] Targeted Top-Down RFC-Audit (Only Uncovered Requirements) ===", flush=True)
-    t2_0 = time.monotonic()
-    s2_source = out_dir / "stage2_rbs"
-    if s2_source.exists():
-        shutil.rmtree(s2_source)
-    s2_source.mkdir(parents=True)
-    for p in remaining_rbs:
-        shutil.copy2(p, s2_source / p.name)
-
-    s2_run_dir = out_dir / "stage2_run"
+    s1_seconds = 0.0
+    s1_meta: dict[str, Any] = {"total_tokens": 0}
+    s1_verified: list[dm.Hypothesis] = []
+    s1_refuted: list[dm.Hypothesis] = []
+    s2_seconds = 0.0
+    s2_tokens = 0
     s2_verdicts: list[dict[str, Any]] = []
     s2_leak_clean = True
-    s2_tokens = 0
     s2_t1_locs: dict[str, str] = {}
+    verified_insights: list[dict[str, Any]] = []
+    refuted_insights: list[dict[str, Any]] = []
+    covered_syms: set[str] = set()
+    seen_rc_keys: set[tuple[str, str, str]] = set()
+    start_round = 1
 
-    if remaining_rbs:
-        cmd = [
-            "uv", "run", "--env-file", ".env", "rfcv", "run",
-            "--adapter", args.adapter,
-            "--source", str(s2_source.resolve()),
-            "--code-root", args.code_root,
-            "--code-index", "treesitter",
-            "--executor", "docker",
-            "--sut-launcher", "docker",
-            "--models", "config/models.yaml",
-            "--run-dir", str(s2_run_dir.resolve()),
-            "--effort", "efficient",
-            "--rfc-dir", "inputs/rfc",
+    if args.resume:
+        prev_state = json.loads((Path(args.resume) / "resume_state.json").read_text(encoding="utf-8"))
+        verified_insights = list(prev_state.get("verified_insights", []))
+        refuted_insights = list(prev_state.get("refuted_insights", []))
+        covered_syms = set(prev_state.get("covered_syms", []))
+        seen_rc_keys = {tuple(x) for x in prev_state.get("seen_rc_keys", [])}  # type: ignore[misc]
+        covered_map = dict(prev_state.get("covered_map", {}))
+        s2_verdicts = list(prev_state.get("s2_verdicts", []))
+        s2_t1_locs = dict(prev_state.get("s2_t1_locs", {}))
+        start_round = int(prev_state.get("last_round", 0)) + 1
+        print(f"=== [RESUME] Loaded state from {args.resume} (verified={len(verified_insights)}, refuted={len(refuted_insights)}, start_round={start_round}) ===", flush=True)
+    else:
+        # ==================== NHỊP 1: BOTTOM-UP SCOUT ====================
+        print(f"=== [NHỊP 1] Bottom-Up Code-Driven Discovery + Docker Verification (mode={args.mode}) ===", flush=True)
+        t1_0 = time.monotonic()
+        hyps, s1_meta = dm.call_llm_discover(
+            base_url=args.base_url,
+            api_key=api_key,
+            model=args.discover_model,
+            rfc_catalog=rfc_catalog,
+            source_code=source_code,
+        )
+        hyps = asyncio.run(dm.verify_hypotheses(hyps, sut_impl=args.sut, ref_impl=args.ref))
+        s1_seconds = round(time.monotonic() - t1_0, 2)
+        s1_verified = [h for h in hyps if h.status == "VERIFIED_VIOLATION"]
+        s1_refuted = [h for h in hyps if h.status == "REFUTED_FALSE_POSITIVE"]
+
+        for rbs in all_rbs:
+            rid = rbs.stem
+            matched = _match_rbs_to_stage1(rid, s1_verified)
+            if matched is not None:
+                covered_map[rid] = {
+                    "stage": "Stage 1 (Bottom-Up)",
+                    "hypothesis_id": matched.id,
+                    "rfc_ref": matched.rfc_ref,
+                    "location": f"{matched.file}:{matched.line_start}-{matched.line_end} ({matched.symbol})",
+                    "sut_obs": matched.sut_obs,
+                    "ref_obs": matched.ref_obs,
+                    "root_cause": matched.root_cause,
+                    "suggested_patch": matched.suggested_patch,
+                }
+            else:
+                remaining_rbs.append(rbs)
+
+        shared_state = {
+            "mode": args.mode,
+            "stage1_model": args.discover_model,
+            "stage1_seconds": s1_seconds,
+            "stage1_tokens": s1_meta["total_tokens"],
+            "stage1_proposed": len(hyps),
+            "stage1_verified": len(s1_verified),
+            "stage1_refuted_fp": len(s1_refuted),
+            "codebase_map": sorted({f"{h.file}::{h.symbol}" for h in s1_verified}),
+            "covered_by_stage1": list(covered_map.keys()),
+            "delegated_to_stage2": [p.stem for p in remaining_rbs],
+        }
+        (out_dir / "shared_state.json").write_text(json.dumps(shared_state, indent=2, ensure_ascii=False), encoding="utf-8")
+        print(f"[NHỊP 1 DONE] {s1_seconds}s | {s1_meta['total_tokens']} tok | verified={len(s1_verified)} | refuted_fp={len(s1_refuted)} | delegated_to_stage2={shared_state['delegated_to_stage2']}", flush=True)
+
+        # ==================== NHỊP 2: TARGETED TOP-DOWN AUDIT ====================
+        if args.mode != "fast" and remaining_rbs:
+            print("\n=== [NHỊP 2] Targeted Top-Down RFC-Audit (Only Uncovered Requirements) ===", flush=True)
+            t2_0 = time.monotonic()
+            s2_source = out_dir / "stage2_rbs"
+            if s2_source.exists():
+                shutil.rmtree(s2_source)
+            s2_source.mkdir(parents=True)
+            for p in remaining_rbs:
+                shutil.copy2(p, s2_source / p.name)
+            s2_run_dir = out_dir / "stage2_run"
+            cmd = [
+                "uv", "run", "--env-file", ".env", "rfcv", "run",
+                "--adapter", args.adapter,
+                "--source", str(s2_source.resolve()),
+                "--code-root", args.code_root,
+                "--code-index", "treesitter",
+                "--executor", "docker",
+                "--sut-launcher", "docker",
+                "--models", "config/models.yaml",
+                "--run-dir", str(s2_run_dir.resolve()),
+                "--effort", "efficient",
+                "--rfc-dir", "inputs/rfc",
+            ]
+            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
+            (out_dir / "stage2_stdout.txt").write_text(proc.stdout, encoding="utf-8")
+            (out_dir / "stage2_stderr.txt").write_text(proc.stderr, encoding="utf-8")
+            m_idx = proc.stdout.find("{")
+            if m_idx != -1:
+                s2_json = json.loads(proc.stdout[m_idx:])
+                s2_verdicts = s2_json.get("verdicts", [])
+                s2_leak_clean = bool(s2_json.get("leak_scan", {}).get("clean", True))
+            s2_tokens, s2_t1_locs = _extract_rfcv_metrics(s2_run_dir)
+            s2_seconds = round(time.monotonic() - t2_0, 2)
+            print(f"[NHỊP 2 DONE] {s2_seconds}s | {s2_tokens} tok | verdicts={[(v['requirement_id'], v['label'], v['rule']) for v in s2_verdicts]} | leak_clean={s2_leak_clean}", flush=True)
+
+        verified_insights = [
+            {"id": rid, "rfc": c["rfc_ref"], "loc": c["location"], "root_cause": c["root_cause"]}
+            for rid, c in covered_map.items()
+        ] + [
+            {"id": v["requirement_id"], "rfc": v.get("spec", {}).get("ref", ""), "loc": s2_t1_locs.get(v["requirement_id"], "-"), "root_cause": "Verified VIOLATION V2 in Stage 2 Top-Down"}
+            for v in s2_verdicts
+            if v.get("label") == "VIOLATION"
         ]
-        proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
-        (out_dir / "stage2_stdout.txt").write_text(proc.stdout, encoding="utf-8")
-        (out_dir / "stage2_stderr.txt").write_text(proc.stderr, encoding="utf-8")
-        # Parse trailing JSON object from rfcv stdout
-        m_idx = proc.stdout.find("{")
-        if m_idx != -1:
-            s2_json = json.loads(proc.stdout[m_idx:])
-            s2_verdicts = s2_json.get("verdicts", [])
-            s2_leak_clean = bool(s2_json.get("leak_scan", {}).get("clean", True))
-        s2_tokens, s2_t1_locs = _extract_rfcv_metrics(s2_run_dir)
-    s2_seconds = round(time.monotonic() - t2_0, 2)
-    print(f"[NHỊP 2 DONE] {s2_seconds}s | {s2_tokens} tok | verdicts={[(v['requirement_id'], v['label'], v['rule']) for v in s2_verdicts]} | leak_clean={s2_leak_clean}", flush=True)
+        refuted_insights = [
+            {"id": h.id, "rfc": h.rfc_ref, "loc": f"{h.file}:{h.line_start}-{h.line_end}", "probe": h.probe_params}
+            for h in s1_refuted
+        ]
+        covered_syms = {f"{h.file}::{h.symbol}" for h in s1_verified}
+        seen_rc_keys = {_root_cause_key(h) for h in s1_verified}
 
     # ==================== NHỊP 3: FEEDBACK-GUIDED ITERATIVE DISCOVERY ====================
     s3_rounds: list[dict[str, Any]] = []
     s3_new_verified: list[dm.Hypothesis] = []
     s3_tokens = 0
     s3_seconds = 0.0
-
-    verified_insights = [
-        {"id": rid, "rfc": c["rfc_ref"], "loc": c["location"], "root_cause": c["root_cause"]}
-        for rid, c in covered_map.items()
-    ] + [
-        {"id": v["requirement_id"], "rfc": v.get("spec", {}).get("ref", ""), "loc": s2_t1_locs.get(v["requirement_id"], "-"), "root_cause": "Verified VIOLATION V2 in Stage 2 Top-Down"}
-        for v in s2_verdicts
-        if v.get("label") == "VIOLATION"
-    ]
-    refuted_insights = [
-        {"id": h.id, "rfc": h.rfc_ref, "loc": f"{h.file}:{h.line_start}-{h.line_end}", "probe": h.probe_params}
-        for h in s1_refuted
-    ]
-
-    covered_syms = {f"{h.file}::{h.symbol}" for h in s1_verified}
-    seen_rc_keys: set[tuple[str, str, str]] = {_root_cause_key(h) for h in s1_verified}
+    last_round = start_round - 1
     zero_streak = 0
-    for rnum in range(1, max(0, args.feedback_rounds) + 1):
+    for rnum in range(start_round, start_round + max(0, args.feedback_rounds)):
+        if args.max_tokens > 0 and s3_tokens >= args.max_tokens:
+            print(f"[BUDGET] Reached --max-tokens ({s3_tokens} >= {args.max_tokens}) — stopping.", flush=True)
+            break
+        last_round = rnum
         uncovered_fns = _extract_uncovered_functions(Path(args.code_root), covered_syms)
-        print(f"\n=== [NHỊP 3 — Oil-Spill Round {rnum}] (uncovered_fns={len(uncovered_fns)}, zero_streak={zero_streak}/{args.patience}) ===", flush=True)
+        print(f"\n=== [NHỊP 3 — Oil-Spill Round {rnum}] (mode={args.mode}, uncovered_fns={len(uncovered_fns)}, zero_streak={zero_streak}/{args.patience}) ===", flush=True)
         fb_hyps, fb_meta = _run_feedback_round(
             base_url=args.base_url,
             api_key=api_key,
@@ -421,6 +461,8 @@ def main() -> None:
             sut_impl=args.sut,
             ref_impl=args.ref,
             round_num=rnum,
+            user_feedback=args.user_feedback,
+            deep_thinking=deep_thinking,
         )
         fb_ver_raw = [h for h in fb_hyps if h.status == "VERIFIED_VIOLATION"]
         fb_ver: list[dm.Hypothesis] = []
@@ -491,6 +533,18 @@ def main() -> None:
         "stage3_feedback": {"seconds": round(s3_seconds, 2), "tokens": s3_tokens, "rounds": s3_rounds, "new_verified_total": len(s3_new_verified)},
         "unified_verdicts": unified_rows,
     }
+    # Save resumable checkpoint for future --resume + --user-feedback runs
+    resume_state = {
+        "last_round": last_round,
+        "verified_insights": verified_insights,
+        "refuted_insights": refuted_insights,
+        "covered_syms": sorted(covered_syms),
+        "seen_rc_keys": [list(k) for k in sorted(seen_rc_keys)],
+        "covered_map": covered_map,
+        "s2_verdicts": s2_verdicts,
+        "s2_t1_locs": s2_t1_locs,
+    }
+    (out_dir / "resume_state.json").write_text(json.dumps(resume_state, indent=2, ensure_ascii=False), encoding="utf-8")
     (out_dir / "hybrid_result.json").write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
 
     md_lines = [
