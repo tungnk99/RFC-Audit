@@ -226,6 +226,8 @@ async def _open_connect_udp(
     target_port: str | int = "echo",
     capsule_protocol: str | None = "?1",
     content_type: str | None = None,
+    content_length: str | int | None = None,
+    transfer_encoding: str | None = None,
     timeout_s: float = 2.0,
 ) -> tuple[int, int | None, str]:
     actual_port = str(echo_port) if str(target_port) == "echo" else str(target_port)
@@ -247,6 +249,10 @@ async def _open_connect_udp(
         headers.append((b"capsule-protocol", str(capsule_protocol).encode("ascii")))
     if content_type is not None and str(content_type) != "":
         headers.append((b"content-type", str(content_type).encode("ascii")))
+    if content_length is not None and str(content_length) != "":
+        headers.append((b"content-length", str(content_length).encode("ascii")))
+    if transfer_encoding is not None and str(transfer_encoding) != "":
+        headers.append((b"transfer-encoding", str(transfer_encoding).encode("ascii")))
 
     stream_id = proto._quic.get_next_available_stream_id(is_unidirectional=False)
     proto.http.send_headers(stream_id=stream_id, headers=headers, end_stream=False)
@@ -401,6 +407,8 @@ async def _run_async(req: dict[str, Any]) -> dict[str, Any]:
                     target_port=req.get("target_port", "echo"),
                     capsule_protocol=req.get("capsule_protocol", "?1"),
                     content_type=req.get("content_type"),
+                    content_length=req.get("content_length"),
+                    transfer_encoding=req.get("transfer_encoding"),
                     timeout_s=timeout_s,
                 )
                 trigger_reached = True

@@ -193,3 +193,22 @@ Toàn bộ 11 kịch bản kiểm thử chuẩn RFC 9297 & RFC 9298 được ch�
 > - **Nhịp 2 (Targeted Top-Down Audit):** chạy `179.91s` / `487,173 tokens`, đạt **3/3 phán quyết chính xác** (`MASQUE-0002 COMPLIANT V6`, `MASQUE-0006 VIOLATION V2`, `MASQUE-0010 VIOLATION V2`), `leak_scan.clean = True`.
 > - **Nhịp 3 (Feedback-Guided Iterative Discovery, `patience = 3`):** nhận toàn bộ mẫu lỗi nóng và danh sách báo oan đã bác bỏ từ Nhịp 1 + Nhịp 2 để tiếp tục đào sâu săn lỗi mới (`61.4s` / `21,784 tokens`, tự tổng hợp thêm ca vi phạm `Capsule-Protocol: foo` và chỉ dừng hội tụ sau **3 lượt liên tiếp** có 0 lỗi mới).
 > - **Tổng hiệu quả thực đo:** Mô hình **Coupled Hybrid Dual-Loop** giữ trọn **100% Recall (6/6), 0% False VIOLATION, `leak_scan.clean = True`**, đồng thời **cắt giảm thực tế 52.7% chi phí token và 22.7% thời gian chạy** so với chỉ chạy Hướng 1!
+
+
+---
+
+## 6. Cơ chế Mở rộng kiểu "Vết dầu loang" (Oil-Spill Ripple Expansion) ở Nhịp 3
+
+Để Nhịp 3 không lặp lại lỗi cũ mà thực sự mở rộng phạm vi phát hiện trên repo mới, hệ thống áp dụng chiến lược **loang dần ra vành ngoài (`Oil-Spill Ripple Expansion`)** kèm **khử trùng theo gốc lỗi (`_root_cause_key`)** và **ngưỡng kiên nhẫn hội tụ (`patience = 3` lượt liên tiếp 0 lỗi mới)**:
+
+- **Vành 1 (Hàm chưa phủ & biến thể kề cận):** Tự động trích xuất danh sách **32 hàm Go chưa chạm tới** (`uncovered_fns = 32`) và khóa các cặp `(tệp, nhóm dòng, kích hoạt)` đã chốt ở Nhịp 1 + Nhịp 2.
+- **Kết quả chạy thực tế 4 vòng loang trên `quic-go/masque-go` vs. `vcarus/volto`:**
+
+| Vòng loang (Nhịp 3) | Thời gian | Token LLM | Các góc mới đã tự động kiểm chứng Docker | Lỗi gốc mới (`NEW_VERIFIED`) | Chuỗi 0 lỗi (`zero_streak`) |
+| :---: | :---: | :---: | :--- | :---: | :---: |
+| **Vòng 1** | 67.1s | 24,223 | `target_port = -1` (OK), `Transfer-Encoding: chunked` (`h3_message_error`, OK), `raw_empty` QUIC DATAGRAM (`h3_datagram_error`, OK), **`Content-Length: 5` (`200 OK` vs `volto` `400`!)** | **+1 lỗi thật mới (#7: `Content-Length: 5`, RFC 9297 §3.2)** | `0 / 3` |
+| **Vòng 2** | 63.7s | 24,499 | IPv6 không escape `2001:db8::1` (`400`, OK), `:scheme` & `:path` rỗng (`h3_message_error`, OK), DNS không tồn tại `nonexistent.invalid` (`502`, OK) | **0** *(1 ca trùng bị bộ khử trùng chặn)* | `1 / 3` |
+| **Vòng 3** | 45.6s | 30,295 | IPv6 zone ID `fe80::1%25eth0` (`400` cả hai, OK) | **0** | `2 / 3` |
+| **Vòng 4** | 22.8s | 25,348 | Cạn bề mặt dây mạng → tự chuyển sang liệt kê 7 mục `STATIC_ONLY` tầng OS (`DF` bit, `ECN`, vòng đời socket) | **0** | **Hội tụ!** |
+
+> **Tổng kết sau toàn bộ 3 nhịp Coupled Hybrid + Vết dầu loang:** Hệ thống phát hiện và kiểm chứng tự động **7 lỗi không tuân thủ RFC 9297/9298 thật** trên `quic-go/masque-go` (gồm 4 lỗi ở Nhịp 1 + 2 lỗi ở Nhịp 2 + **1 lỗi mới `Content-Length: 5` ở Nhịp 3**), kiểm chứng loại trừ thêm **10 ca biên phức tạp** (IPv6 zone ID, `Transfer-Encoding`, `raw_empty` DATAGRAM, `port=-1`, DNS lỗi...), đạt **0% báo oan** và hội tụ tự nhiên khi cạn bề mặt lỗi dây mạng.

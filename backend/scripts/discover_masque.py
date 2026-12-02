@@ -48,6 +48,8 @@ Supported executable wire probes (choose `probe_kind` ONLY from this list if wir
      - `target_port`: int or "echo" (e.g. 0, 65536, -1, "echo")
      - `capsule_protocol`: string or null (default "?1"; e.g. "1", "?0", "?1;foo=bar", null)
      - `content_type`: string or null (e.g. "text/plain")
+     - `content_length`: string/int or null (e.g. "5")
+     - `transfer_encoding`: string or null (e.g. "chunked")
    `expect_conformant`: one of:
      - "reject_4xx_or_h3_error" (conformant server rejects with 4xx/5xx or H3 error, NOT 2xx)
      - "accept_2xx" (conformant server accepts with 2xx, NOT 4xx)
@@ -304,7 +306,7 @@ def _build_scenario(h: Hypothesis) -> ScenarioProposal | None:
     p = h.probe_params
     if h.probe_kind == "connect_udp_request":
         args: dict[str, Any] = {"type": "connect_udp"}
-        for k in ("method", "protocol", "scheme", "authority", "path", "target_host", "target_port", "capsule_protocol", "content_type"):
+        for k in ("method", "protocol", "scheme", "authority", "path", "target_host", "target_port", "capsule_protocol", "content_type", "content_length", "transfer_encoding"):
             if k in p and p[k] is not None:
                 args[k] = p[k]
         steps = [
@@ -325,7 +327,7 @@ def _build_scenario(h: Hypothesis) -> ScenarioProposal | None:
         ]
     elif h.probe_kind == "h3_datagram_send":
         args = {"type": "h3_datagram"}
-        for k in ("stream_kind", "context_id", "payload", "probe_echo"):
+        for k in ("stream_kind", "context_id", "payload", "raw_empty", "probe_echo"):
             if k in p and p[k] is not None:
                 args[k] = p[k]
         steps = [{"op": "connect", "args": {"alpn": "h3"}}]

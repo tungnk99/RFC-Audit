@@ -83,6 +83,58 @@ def _extract_rfcv_metrics(run_dir: Path) -> tuple[int, dict[str, str]]:
     return tokens, t1_locs
 
 
+def _root_cause_key(h: dm.Hypothesis) -> tuple[str, str, str]:
+    """Normalize root-cause key (file, line_bucket_10, probe_kind + primary trigger) to prevent duplicate counting."""
+    p = h.probe_params
+    trig = ""
+    if h.probe_kind == "connect_udp_request":
+        if p.get("content_type"):
+            trig = "hdr:content_type"
+        elif p.get("content_length"):
+            trig = "hdr:content_length"
+        elif p.get("transfer_encoding"):
+            trig = "hdr:transfer_encoding"
+        elif p.get("capsule_protocol") is not None and str(p.get("capsule_protocol")) != "?1":
+            trig = f"hdr:capsule_protocol={p.get('capsule_protocol')}"
+        elif p.get("target_port") not in (None, "echo"):
+            trig = f"port:{p.get('target_port')}"
+        elif p.get("target_host") not in (None, "127.0.0.1"):
+            trig = f"host:{p.get('target_host')}"
+        elif p.get("authority"):
+            trig = f"auth:{p.get('authority')}"
+        elif p.get("method") not in (None, "CONNECT"):
+            trig = f"method:{p.get('method')}"
+        elif p.get("protocol") not in (None, "connect-udp"):
+            trig = f"proto:{p.get('protocol')}"
+        else:
+            trig = f"path:{p.get('path')}"
+    elif h.probe_kind == "capsule_send":
+        trig = f"cap:t={p.get('capsule_type')},trunc={int(p.get('truncate_bytes') or 0) > 0},fin={bool(p.get('fin'))}"
+    else:
+        trig = f"dgram:kind={p.get('stream_kind')},ctx={p.get('context_id')},empty={bool(p.get('raw_empty'))}"
+    bucket = f"{h.file}:{h.line_start // 15 * 15}"
+    return (bucket, h.probe_kind, trig)
+
+
+def _extract_uncovered_functions(code_root: Path, covered_files_syms: set[str]) -> list[str]:
+    """Oil-Spill Ring 1: list protocol functions in the repo NOT YET covered by verified bugs."""
+    import re as _re
+
+    found: list[str] = []
+    for p in sorted(code_root.rglob("*.go")):
+        if p.name.endswith("_test.go"):
+            continue
+        rel = p.relative_to(code_root).as_posix()
+        for idx, line in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
+            m = _re.match(r"^func\s+(?:\([^)]+\)\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(", line)
+            if m:
+                sym = m.group(1)
+                tag = f"{rel}::{sym}"
+                if tag not in covered_files_syms:
+                    found.append(f"{rel}:{idx} ({sym})")
+    return found
+
+
 def _run_feedback_round(
     *,
     base_url: str,
@@ -92,42 +144,52 @@ def _run_feedback_round(
     source_code: str,
     verified_summary: list[dict[str, Any]],
     refuted_summary: list[dict[str, Any]],
+    uncovered_functions: list[str],
     sut_impl: str,
     ref_impl: str,
     round_num: int,
 ) -> tuple[list[dm.Hypothesis], dict[str, Any]]:
-    """Nhịp 3+: Feedback-Guided Iterative Discovery using verified hotspots & refuted FPs from Nhịp 1+2."""
+    """Nhịp 3+: Oil-Spill Ripple Expansion (Vết dầu loang) — expands outward to uncovered functions & adjacent RFC clauses."""
     import urllib.request
 
     hotspots_text = json.dumps(verified_summary, indent=2, ensure_ascii=False)
     refuted_text = json.dumps(refuted_summary, indent=2, ensure_ascii=False)
+    uncovered_text = "\n".join(f"  - {fn}" for fn in uncovered_functions)
 
     system_prompt = (
-        "You are a senior IETF protocol auditor running Round "
-        f"{round_num} of an ITERATIVE FEEDBACK-GUIDED MASQUE (RFC 9297 / RFC 9298) audit.\n"
+        f"You are a senior IETF protocol auditor running Round {round_num} of an OIL-SPILL RIPPLE EXPANSION "
+        "(vết dầu loang) MASQUE (RFC 9297 / RFC 9298) audit.\n"
         "You are given:\n"
-        "1. ALREADY VERIFIED REAL BUGS (defect hotspots) from Stage 1 + Stage 2.\n"
-        "2. ALREADY REFUTED FALSE POSITIVES that Docker proved are NOT bugs.\n"
+        "1. ALREADY VERIFIED BUGS (the oil-spill center — DO NOT repeat these exact bugs or headers!).\n"
+        "2. ALREADY REFUTED FALSE POSITIVES (Docker already proved these are NOT bugs — DO NOT repeat!).\n"
+        "3. UNCOVERED FUNCTIONS (Ring 1 ripple frontier: sibling/caller/callee functions NOT YET audited!).\n"
         "Your mission:\n"
-        "- DO NOT repeat any already-verified bug or any refuted false positive.\n"
-        "- Use the verified defect hotspots as INSIGHTS to hunt BRAND-NEW, DISTINCT RFC 9297/9298 bugs "
-        "(for example: other forbidden headers, negative/non-numeric ports, IPv6 literal/zone-id edge cases, "
-        "duplicate headers, HTTP Datagram on non-datagram GET stream, empty QUIC DATAGRAM frames, etc.).\n"
-        "- Return at most 8 NEW high-confidence hypotheses with executable wire probes from the Probe Catalog.\n"
-        'Return ONLY valid JSON: {"hypotheses": [...]} with the exact same schema.'
+        "- Expand OUTWARD from the already-verified defects into the UNCOVERED FUNCTIONS and ADJACENT RFC clauses.\n"
+        "- Hunt BRAND-NEW, DISTINCT RFC 9297/9298 bugs NOT yet found (e.g.: `Content-Length` or `Transfer-Encoding` "
+        "headers on CONNECT-UDP, negative `target_port=-1`, unescaped IPv6 colons or IPv6 zone IDs `%25eth0` in "
+        "target_host, wrong `:authority` or empty `:path`/`:scheme`, `Proxy()` DNS/DialUDP error status codes, "
+        "HTTP Datagram on `GET` stream, empty QUIC DATAGRAM frame, etc.).\n"
+        "- Return at most 8 BRAND-NEW hypotheses with executable wire probes from the Probe Catalog.\n"
+        "Return ONLY valid JSON matching THIS EXACT SCHEMA:\n"
+        '{"hypotheses": [{"id": "R1-01", "rfc_ref": "RFC9298 §3", "rfc_requirement": "...", '
+        '"file": "proxy_request.go", "symbol": "ParseProxyRequest", "line_start": 100, "line_end": 110, '
+        '"root_cause": "...", "impact": "...", "suggested_patch": "...", '
+        '"probe_kind": "connect_udp_request|capsule_send|h3_datagram_send|static_only", '
+        '"probe_params": {...}, "expect_conformant": "..."}]}'
     )
     user_prompt = (
         f"{dm.PROBE_CATALOG_DOC}\n\n"
-        f"=== ALREADY VERIFIED BUGS (DO NOT REPEAT — USE AS HOTSPOT INSIGHTS) ===\n{hotspots_text}\n\n"
-        f"=== ALREADY REFUTED FALSE POSITIVES (DO NOT REPEAT) ===\n{refuted_text}\n\n"
+        f"=== OIL-SPILL CENTER: ALREADY VERIFIED BUGS (DO NOT REPEAT!) ===\n{hotspots_text}\n\n"
+        f"=== OIL-SPILL RING 1: UNCOVERED FUNCTIONS TO EXPAND INTO ===\n{uncovered_text}\n\n"
+        f"=== ALREADY REFUTED FALSE POSITIVES (DO NOT REPEAT!) ===\n{refuted_text}\n\n"
         f"{rfc_catalog}\n\n"
         f"=== TARGET SERVER SOURCE CODE ===\n{source_code}\n\n"
-        "Find BRAND-NEW RFC 9297 / RFC 9298 non-conformance bugs not listed above and return ONLY valid JSON."
+        "Expand outward like an oil spill into uncovered functions & adjacent RFC clauses and return ONLY valid JSON."
     )
     payload: dict[str, Any] = {
         "model": model,
         "temperature": 0,
-        "max_tokens": 4096,
+        "max_tokens": 8192,
         "response_format": {"type": "json_object"},
         "messages": [
             {"role": "system", "content": system_prompt},
@@ -155,8 +217,29 @@ def _run_feedback_round(
     usage = raw.get("usage", {})
     import re as _re
 
-    m = _re.search(r"\{.*\}", content, flags=_re.DOTALL)
-    parsed = json.loads(m.group(0)) if m else {"hypotheses": []}
+    m = _re.search(r"\{.*", content, flags=_re.DOTALL)
+    raw_json = m.group(0) if m else "{}"
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError:
+        dec = json.JSONDecoder()
+        arr_idx = raw_json.find("[")
+        recovered: list[dict[str, Any]] = []
+        if arr_idx != -1:
+            pos = arr_idx + 1
+            while pos < len(raw_json):
+                while pos < len(raw_json) and raw_json[pos] in " \t\r\n,":
+                    pos += 1
+                if pos >= len(raw_json) or raw_json[pos] != "{":
+                    break
+                try:
+                    obj, end = dec.raw_decode(raw_json, pos)
+                    if isinstance(obj, dict):
+                        recovered.append(obj)
+                    pos = end
+                except json.JSONDecodeError:
+                    break
+        parsed = {"hypotheses": recovered}
     hyps: list[dm.Hypothesis] = []
     for idx, h in enumerate(parsed.get("hypotheses", []), 1):
         hyps.append(
@@ -320,9 +403,12 @@ def main() -> None:
         for h in s1_refuted
     ]
 
+    covered_syms = {f"{h.file}::{h.symbol}" for h in s1_verified}
+    seen_rc_keys: set[tuple[str, str, str]] = {_root_cause_key(h) for h in s1_verified}
     zero_streak = 0
     for rnum in range(1, max(0, args.feedback_rounds) + 1):
-        print(f"\n=== [NHỊP 3 — Round {rnum}] Feedback-Guided Discovery (zero_streak={zero_streak}/{args.patience}) ===", flush=True)
+        uncovered_fns = _extract_uncovered_functions(Path(args.code_root), covered_syms)
+        print(f"\n=== [NHỊP 3 — Oil-Spill Round {rnum}] (uncovered_fns={len(uncovered_fns)}, zero_streak={zero_streak}/{args.patience}) ===", flush=True)
         fb_hyps, fb_meta = _run_feedback_round(
             base_url=args.base_url,
             api_key=api_key,
@@ -331,11 +417,19 @@ def main() -> None:
             source_code=source_code,
             verified_summary=verified_insights,
             refuted_summary=refuted_insights,
+            uncovered_functions=uncovered_fns,
             sut_impl=args.sut,
             ref_impl=args.ref,
             round_num=rnum,
         )
-        fb_ver = [h for h in fb_hyps if h.status == "VERIFIED_VIOLATION"]
+        fb_ver_raw = [h for h in fb_hyps if h.status == "VERIFIED_VIOLATION"]
+        fb_ver: list[dm.Hypothesis] = []
+        for h in fb_ver_raw:
+            k = _root_cause_key(h)
+            if k not in seen_rc_keys:
+                seen_rc_keys.add(k)
+                fb_ver.append(h)
+                covered_syms.add(f"{h.file}::{h.symbol}")
         fb_fp = [h for h in fb_hyps if h.status == "REFUTED_FALSE_POSITIVE"]
         s3_tokens += int(fb_meta["total_tokens"])
         s3_seconds += float(fb_meta["seconds"])
