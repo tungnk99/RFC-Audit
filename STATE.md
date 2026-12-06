@@ -4,7 +4,8 @@
 > Không ghi vào file này chi tiết lỗ hổng chưa được vá (repo công khai). Chỉ ghi mã issue + mô tả trung tính.
 
 ## Thế hệ hiện tại
-- Thế hệ: 0 (chưa chạy planner lần nào)
+- Thế hệ: 1
+- Hạ tầng vòng lặp đã sẵn sàng: PR của nền, quyền merge (PR của chính agent vào `dev`, issue `approved`), báo cáo Slack DM + bình luận Digest (#7)
 - Độ sâu chuỗi tối đa: 3 (issue sinh ra từ issue sinh ra từ issue... quá 3 cấp thì planner dừng, báo người)
 
 ## Chờ duyệt (planner đề xuất, bạn gắn `approved` mới chạy)
@@ -15,6 +16,7 @@
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
+- #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
 
 ## Lỗi lặp / cần người xem
 - Nghi vấn ban đầu (cần xác minh): `tests/test_naming` đỏ trên `dev` vì file hình mồ côi trong docs. Nếu đúng thì CI đỏ, mọi PR sẽ bị chặn bởi branch protection → đây là việc số 1.
