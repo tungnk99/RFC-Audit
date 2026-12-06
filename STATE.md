@@ -15,11 +15,11 @@
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
-- #11 → nhánh claude/bl26-rfc-version-hash (PR sắp mở)
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
 - #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
+- #11 PR #16 — pytest 905 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: errata mới ghi UNCHECKED; RFC 8446/9846 chờ BL-25
 
 ## Lỗi lặp / cần người xem
 - Nghi vấn `tests/test_naming` đỏ: đã xác minh KHÔNG đúng (2026-12-06): CI `dev` xanh, `tests/test_naming` 11 passed.
