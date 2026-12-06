@@ -1,0 +1,27 @@
+# Kiểm chứng ngược tầng CVE triage (src/rfcv/triage) trên CVE cũ đã biết. Khác known_bugs.yaml (kiểm định oracle theo commit).
+# `expect_cwes`: tập CWE mà NVD hay phân tích công khai gán cho CVE; triage đạt nếu top-3 CWE giao với tập này.
+# `text`: mô tả hành vi bị vi phạm đúng như bằng chứng T3 sẽ mang (câu RFC + tên kịch bản), KHÔNG chứa mã CVE.
+# CHƯA đối chiếu NVD (môi trường dựng không truy cập được NVD): `verified: false`. Cần người kiểm lại CWE trước khi dùng
+# làm số liệu trong luận văn.
+- id: K1-heartbleed
+  cve: CVE-2014-0160
+  rfc: RFC6520
+  rtype: B
+  impl: openssl 1.0.1f
+  text:
+    - "heartbeat request whose payload_length field is greater than the actual payload must be discarded"
+    - "heartbeat payload length exceeds actual record"
+  expect_cwes: [CWE-125, CWE-119, CWE-126]
+  expect_severity_at_least: HIGH
+  verified: false
+- id: K2-ccs-injection
+  cve: CVE-2014-0224
+  rfc: RFC5246
+  rtype: C
+  impl: openssl 1.0.1g
+  text:
+    - "ChangeCipherSpec received before handshake reached the required state must be rejected as unexpected_message"
+    - "changecipherspec out of order early before handshake"
+  expect_cwes: [CWE-841, CWE-310]
+  expect_severity_at_least: HIGH
+  verified: false
