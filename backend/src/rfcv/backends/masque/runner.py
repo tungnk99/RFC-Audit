@@ -8,6 +8,7 @@ so the runner can deterministically verify both tunnel forwarding and RFC 9297/9
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import ssl
 import struct
@@ -19,8 +20,8 @@ from aioquic.asyncio.client import connect
 from aioquic.asyncio.protocol import QuicConnectionProtocol
 from aioquic.h3.connection import H3Connection
 from aioquic.h3.events import (
-    DataReceived,
     DatagramReceived,
+    DataReceived,
     H3Event,
     HeadersReceived,
     PushPromiseReceived,
@@ -86,7 +87,7 @@ def decode_varint(data: bytes, offset: int = 0) -> tuple[int, int]:
 def map_h3_error(code: int | None) -> str:
     if code is None:
         return "none"
-    return H3_ERROR_NAMES.get(code, f"other_error")
+    return H3_ERROR_NAMES.get(code, "other_error")
 
 
 def status_class(code: int | None) -> str:
@@ -205,10 +206,8 @@ async def _wait_for_condition(proto: MasqueClientProtocol, predicate: Any, timeo
             return True
         proto.event_notify.clear()
         rem = max(0.01, deadline - time.monotonic())
-        try:
+        with contextlib.suppress(TimeoutError):
             await asyncio.wait_for(proto.event_notify.wait(), timeout=min(rem, 0.15))
-        except TimeoutError:
-            pass
     return bool(predicate())
 
 
@@ -234,7 +233,11 @@ async def _open_connect_udp(
     if path is None:
         resolved_path = f"/.well-known/masque/udp/{target_host}/{actual_port}/"
     else:
-        resolved_path = path.replace("{echo_port}", str(echo_port)).replace("{target_host}", str(target_host)).replace("{target_port}", actual_port)
+        resolved_path = (
+            path.replace("{echo_port}", str(echo_port))
+            .replace("{target_host}", str(target_host))
+            .replace("{target_port}", actual_port)
+        )
     auth = authority if authority is not None else f"127.0.0.1:{port}"
 
     headers: list[tuple[bytes, bytes]] = [
@@ -294,10 +297,7 @@ async def _send_udp_probe(
                         return True
                 except ValueError:
                     pass
-        for raw in proto.raw_datagrams:
-            if payload in raw:
-                return True
-        return False
+        return any(payload in raw for raw in proto.raw_datagrams)
 
     return await _wait_for_condition(proto, _got_echo, timeout_s)
 
@@ -310,9 +310,7 @@ async def _run_async(req: dict[str, Any]) -> dict[str, Any]:
     t0 = time.monotonic()
 
     loop = asyncio.get_running_loop()
-    udp_transport, udp_proto = await loop.create_datagram_endpoint(
-        LocalUdpEchoProtocol, local_addr=("127.0.0.1", 0)
-    )
+    udp_transport, udp_proto = await loop.create_datagram_endpoint(LocalUdpEchoProtocol, local_addr=("127.0.0.1", 0))
     echo_port = udp_transport.get_extra_info("sockname")[1]
 
     config = QuicConfiguration(
@@ -441,7 +439,11 @@ async def _run_async(req: dict[str, Any]) -> dict[str, Any]:
                     min(timeout_s, 1.0),
                 )
                 udp_forwarded = len(udp_proto.received) > before_udp
-                if req.get("probe_echo", False) and proto.conn_terminated is None and stream_id not in proto.stream_resets:
+                if (
+                    req.get("probe_echo", False)
+                    and proto.conn_terminated is None
+                    and stream_id not in proto.stream_resets
+                ):
                     tunnel_alive_after = await _send_udp_probe(proto, stream_id, b"rfcv-after-cap", timeout_s=1.0)
                     echo_received = tunnel_alive_after
             elif action == "h3_datagram":
@@ -484,7 +486,12 @@ async def _run_async(req: dict[str, Any]) -> dict[str, Any]:
                     min(timeout_s, 0.8),
                 )
                 udp_forwarded = len(udp_proto.received) > before_udp
-                if req.get("probe_echo", False) and stream_id is not None and proto.conn_terminated is None and stream_id not in proto.stream_resets:
+                if (
+                    req.get("probe_echo", False)
+                    and stream_id is not None
+                    and proto.conn_terminated is None
+                    and stream_id not in proto.stream_resets
+                ):
                     tunnel_alive_after = await _send_udp_probe(proto, stream_id, b"rfcv-after-ctx", timeout_s=1.0)
                     echo_received = tunnel_alive_after
 
@@ -498,7 +505,9 @@ async def _run_async(req: dict[str, Any]) -> dict[str, Any]:
                 "status_code": status or 0,
                 "status_class": status_class(status),
                 "h3_error": map_h3_error(err_code),
-                "stream_closed": bool(stream_id is not None and (stream_id in proto.stream_resets or stream_id in proto.stream_ended)),
+                "stream_closed": bool(
+                    stream_id is not None and (stream_id in proto.stream_resets or stream_id in proto.stream_ended)
+                ),
                 "connection_closed": proto.conn_terminated is not None,
                 "udp_forwarded": udp_forwarded,
                 "echo_received": echo_received,
