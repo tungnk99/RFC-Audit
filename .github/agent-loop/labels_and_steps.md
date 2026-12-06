@@ -25,3 +25,11 @@ for l in agent-todo approved agent-wip agent-blocked gen-1 gen-2 gen-3; do gh la
 # Nhận thông báo "đã xong gì / tiếp theo làm gì"
 - Agent bình luận vào issue ghim "Digest" sau mỗi lượt. Lưu ý: commit và comment mang danh GitHub của bạn, nên GitHub KHÔNG gửi thông báo cho chính bạn khi bạn là tác giả. Muốn GitHub mobile báo được, cần một tài khoản GitHub riêng cho agent (hoặc nhờ ai đó), hoặc dùng kênh khác.
 - Kênh khác khả thi: thông báo đẩy của ứng dụng Claude (nếu routine gọi được PushNotification) hoặc email/Slack qua connector. Sẽ kiểm chứng trong lần chạy thử.
+
+# Báo cáo qua Telegram (bạn làm, không dán token vào chat)
+1. Trong Telegram, chat với @BotFather → `/newbot` → đặt tên → lấy token.
+2. Mở chat với bot vừa tạo, bấm Start và gửi một tin bất kỳ.
+3. Lấy chat id: mở `https://api.telegram.org/bot<TOKEN>/getUpdates` trên trình duyệt của bạn, tìm `"chat":{"id":...}`.
+4. Cloud environment: thêm secret `TELEGRAM_BOT_TOKEN` và `TELEGRAM_CHAT_ID` (dạng network secret/secret, không phải biến môi trường thường); thêm `api.telegram.org` vào danh sách domain được phép.
+5. Chạy thử: routine worker "Run now", xem tin có đến điện thoại không.
+Rủi ro: token nằm trong môi trường nên agent đọc được. Token chỉ gửi được tin qua bot của bạn, thiệt hại tối đa là spam; nếu lộ, đổi bằng `/revoke` ở BotFather.
