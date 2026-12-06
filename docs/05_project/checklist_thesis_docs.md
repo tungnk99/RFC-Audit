@@ -18,7 +18,7 @@ mà tài liệu thiết kế đã nhắc tới; thêm chương và mục khi th�
 - [x] Tiêu chuẩn chất lượng: [toàn hệ thống](../03_quality/system_standards.md), [các agent](../03_quality/agent_standards.md), [các thành phần tất định](../03_quality/deterministic_component_standards.md)
 - [x] Backlog công việc bám sát yêu cầu đầu ra và sổ theo dõi, có test kiểm: [backlog.md](../05_project/backlog.md)
 - [x] Sổ theo dõi cải thiện và nhật ký đo: [improvement_log.md](../05_project/improvement_log.md)
-- [ ] Cập nhật các tài liệu thiết kế cho khớp mã sau khi dựng xong phần chạy thật (thiết kế đang mô tả quy tắc `R0–R7`, mã dùng `V0–V9`; kiểm lại các chỗ tương tự)
+- [x] Cập nhật các tài liệu thiết kế cho khớp mã sau khi dựng xong phần chạy thật (đã đổi quy tắc `R0–R7` cũ sang `V0–V9` như mã; BL-93)
 - [ ] Duyệt bản Markdown rồi quyết định giữ hay xoá bản HTML gốc ở `docs/archive/html/` ([CT-19](../05_project/improvement_log.md#ct-19--p3--tên-chưa-thống-nhất-ở-vài-chỗ))
 
 ## Các điểm cần thầy xác nhận

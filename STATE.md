@@ -10,10 +10,10 @@
 
 ## Chờ duyệt (planner đề xuất, bạn gắn `approved` mới chạy)
 <!-- dạng: - #<issue> [gen N] <mục tiêu> — rủi ro: thấp|vừa|cao — cha: #<issue hoặc BL-nn> -->
-- #13 [gen 1] BL-93: rà soát tài liệu thiết kế cho khớp mã (chỉ sửa docs) — rủi ro: thấp — cha: BL-93
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
+- #13 → nhánh claude/project-thread-g3zkib (PR chờ số)
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
