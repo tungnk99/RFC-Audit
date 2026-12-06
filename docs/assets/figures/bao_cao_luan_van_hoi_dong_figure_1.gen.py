@@ -3,7 +3,7 @@
 import sys
 from xml.sax.saxutils import escape
 
-OUT = sys.argv[1] if len(sys.argv) > 1 else "architecture_overview.svg"
+OUT = sys.argv[1] if len(sys.argv) > 1 else "bao_cao_luan_van_hoi_dong_figure_1.svg"
 W, H = 1620, 965
 NAVY, ORANGE, INK, GRAY, LINE = "#1f3a5f", "#c2410c", "#1f2937", "#6b7280", "#4b5563"
 GATE_FILL, HUB_FILL = "#eef1f5", "#dfe6f0"

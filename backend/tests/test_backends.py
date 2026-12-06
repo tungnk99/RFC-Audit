@@ -67,6 +67,16 @@ GOOD = {
         EXPECT,
         bindings={"msg.number": "from_variant"},
     ),
+    "masque": scenario(
+        {"op": "connect", "args": {"alpn": "h3"}},
+        {"op": "complete_handshake", "args": {"protocol": "connect-udp"}},
+        {
+            "op": "send_msg",
+            "args": {"type": "capsule", "capsule_type": "$capsule.type", "payload": "rfcv", "probe_echo": True},
+        },
+        EXPECT,
+        bindings={"capsule.type": "from_variant"},
+    ),
 }
 
 
@@ -122,12 +132,10 @@ def test_dsl_rejects_operations_outside_the_shared_set() -> None:
         DslSpec(ops={"shell": frozenset()})
 
 
-async def test_run_and_sanity_are_not_implemented_yet() -> None:
-    b = backend("dnspython")
-    with pytest.raises(NotImplementedError):
-        await b.sanity(None)  # type: ignore[arg-type]
-    with pytest.raises(NotImplementedError):
-        await b.run(GOOD["dnspython"], {}, None, 1)  # type: ignore[arg-type]
+def test_all_five_backends_implement_runner() -> None:
+    for name in BACKENDS:
+        b = backend(name)
+        assert callable(getattr(b, "sanity", None)) and callable(getattr(b, "run", None))
 
 
 def test_tlsfuzzer_plain_record_before_handshake() -> None:
@@ -161,3 +169,50 @@ def test_openssl_as_sut_replaces_the_debian_reference_and_adds_wolfssl_reference
     assert specs["wolfssl"].image == "rfcv/sut-wolfssl:head" and specs["wolfssl"].expect_rev is None
     default = default_specs(commit)  # SUT là wolfSSL: OpenSSL là bản tham chiếu Debian
     assert default["openssl"].image == "rfcv/ref-openssl:latest" and default["wolfssl"].expect_rev == commit
+
+
+def test_specs_from_adapter_loads_new_library_without_launcher_edits(tmp_path: Any) -> None:
+    from rfcv.backends.docker_launcher import specs_from_adapter
+
+    sut_dir = tmp_path / "sut"
+    sut_dir.mkdir()
+    (sut_dir / "coredns.yaml").write_text(
+        "implementation: coredns\n"
+        "roles:\n"
+        "  server:\n"
+        "    cmd: '/sut/coredns -dns.port {port} -conf /sut/Corefile'\n"
+        "    port: 5354\n"
+        "lifecycle:\n"
+        "  ready_check: {kind: udp_query, port: '{port}'}\n",
+        encoding="utf-8",
+    )
+    commit = "b" * 40
+    specs = specs_from_adapter(tmp_path, sut_commit=commit, sut_impl="coredns")
+    assert "coredns" in specs and "coredns-ref" in specs
+    assert specs["coredns"].command == ("/sut/coredns", "-dns.port", "5354", "-conf", "/sut/Corefile")
+    assert specs["coredns"].port == 5354 and specs["coredns"].udp is True
+    assert specs["coredns"].image == f"rfcv/sut-coredns:{commit[:12]}" and specs["coredns"].expect_rev == commit
+    assert specs["coredns-ref"].image == "rfcv/sut-coredns:head" and specs["coredns-ref"].expect_rev is None
+
+
+def test_tlsfuzzer_supports_all_eight_dsl_ops_including_mutate_reorder_repeat() -> None:
+    tls = backend("tlsfuzzer")
+    sc_reorder = scenario({"op": "connect"}, {"op": "reorder", "args": {"msgs": "finished,client_hello"}}, EXPECT)
+    assert tls.validate(sc_reorder).ok
+    assert type(tls).request(sc_reorder, {}, 4433)["reorder"] == ["finished", "client_hello"]  # type: ignore[attr-defined]
+
+    sc_repeat = scenario({"op": "connect"}, {"op": "repeat", "args": {"msg": "client_hello"}}, EXPECT)
+    assert tls.validate(sc_repeat).ok
+    assert type(tls).request(sc_repeat, {}, 4433)["repeat"] == "client_hello"  # type: ignore[attr-defined]
+
+    sc_mutate = scenario(
+        {"op": "connect"},
+        {"op": "mutate", "args": {"field": "record.content_type", "op": "set", "value": "type_99"}},
+        {"op": "send_raw_record", "args": {"content_type": "type_0", "encrypted": False, "length": 4}},
+        EXPECT,
+    )
+    assert tls.validate(sc_mutate).ok
+    req_mut: dict[str, Any] = type(tls).request(sc_mutate, {}, 4433)  # type: ignore[attr-defined]
+    assert req_mut["content_type"] == "type_99" and req_mut["mutations"] == [
+        {"field": "record.content_type", "op": "set", "value": "type_99"}
+    ]

@@ -1,0 +1,8 @@
+requirement MASQUE-0006 from RFC9297§3.4#p1s2 modal MUST type C
+actor server
+state connected
+# Capsule-Protocol có kiểu không phải Boolean (ví dụ số nguyên 1) phải được xử lý như không có trường này (không từ chối 4xx).
+trigger receive(request) where capsule.protocol_int == 1
+expect send_response(status_2xx) within 2000ms
+forbid send_response(status_4xx)
+variants boundary(capsule.protocol_int, 1)

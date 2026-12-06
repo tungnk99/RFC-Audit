@@ -1,0 +1,12 @@
+id: masque.header.capsule_protocol_false
+requirement_types: [C]
+rfc_refs: ["RFC9297§3.4"]
+checks_behavior: "CONNECT-UDP với Capsule-Protocol: ?0 -> xử lý như không có header và trả 2xx"
+variant_class: malformed_encoding
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3"}}
+  - {op: send_msg, args: {type: connect_udp, method: CONNECT, protocol: connect-udp, target_host: "127.0.0.1", target_port: "echo", capsule_protocol: "?0"}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {capsule.protocol_bool: from_variant}
+oracle: {pass: "2xx response", fail: "4xx response", error: "sanity_failed"}

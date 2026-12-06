@@ -50,7 +50,9 @@ def skill_usage(events: list[dict[str, Any]]) -> tuple[list[str], int, int]:
 def metrics(run_dir: Path) -> dict[str, Any]:
     events = list(TraceLog(run_dir / "trace.db").events())
     runs = [e["payload"] for e in events if e["kind"] == "role_run"]
-    per_role: dict[str, dict[str, int]] = defaultdict(lambda: {"runs": 0, "failed": 0, "tokens": 0, "ms": 0, "tools": 0})
+    per_role: dict[str, dict[str, int]] = defaultdict(
+        lambda: {"runs": 0, "failed": 0, "tokens": 0, "ms": 0, "tools": 0}
+    )
     for p in runs:
         d = per_role[p["role"]]
         d["runs"] += 1
@@ -103,4 +105,6 @@ if __name__ == "__main__":
         for key, value in m.items():
             print(f"{key:<32} {value}")
         for role, d in sorted(by_role.items()):
-            print(f"  {role:<14} chạy {d['runs']}, hỏng {d['failed']}, {d['tokens']} token, {d['ms']}ms, {d['tools']} công cụ")
+            print(
+                f"  {role:<14} chạy {d['runs']}, hỏng {d['failed']}, {d['tokens']} token, {d['ms']}ms, {d['tools']} công cụ"
+            )

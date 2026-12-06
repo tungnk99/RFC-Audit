@@ -29,7 +29,9 @@ from rfcv.domains.rfc_protocol.rfc_gate import (  # noqa: E402
 
 MAX_SENTENCE_CHARS = 600
 _INNER_BREAK = re.compile(r"[.!?]\s+[A-Z]")
-_DANGLING_REF = re.compile(r"\((?:see|cf\.)?\s*\)|\b(?:see|in|of|from|by|per)\s+[.,;)]")  # tham chiếu bị mất chữ, vd "(see )"
+_DANGLING_REF = re.compile(
+    r"\((?:see|cf\.)?\s*\)|\b(?:see|in|of|from|by|per)\s+[.,;)]"
+)  # tham chiếu bị mất chữ, vd "(see )"
 _FLAT_POWER = re.compile(r"\b2\d{2}\b(?= \+)")  # 2^14 bị phẳng thành 214
 
 
@@ -45,7 +47,8 @@ def independent_counts(root: ET.Element) -> dict[str, int]:
         out[f"para_nested.{part}"] = sum(
             1
             for t in elem.iter("t")
-            if t.find(".//bcp14") is not None and re.fullmatch(r"section-[0-9A-Za-z.]+-\d+\.\d+(\.\d+)*", t.get("pn", ""))
+            if t.find(".//bcp14") is not None
+            and re.fullmatch(r"section-[0-9A-Za-z.]+-\d+\.\d+(\.\d+)*", t.get("pn", ""))
         )
     return dict(out)
 
@@ -98,11 +101,15 @@ def main() -> None:
     print(f"RFC {args.rfc}: {args.xml.name}")
     print(f"  câu quy phạm gate tách được   : {len(reqs)} (thân {len(reqs) - in_appendix}, phụ lục {in_appendix})")
     print(f"  đoạn có câu quy phạm (gate)   : {len(gate_para)}")
-    print(f"  đoạn <t> có <bcp14> (độc lập) : {ind.get('para.middle', 0) + ind.get('para.back', 0)} "
-          f"(thân {ind.get('para.middle', 0)}, phụ lục {ind.get('para.back', 0)}; trong đó lồng {ind.get('para_nested.middle', 0) + ind.get('para_nested.back', 0)})")
+    print(
+        f"  đoạn <t> có <bcp14> (độc lập) : {ind.get('para.middle', 0) + ind.get('para.back', 0)} "
+        f"(thân {ind.get('para.middle', 0)}, phụ lục {ind.get('para.back', 0)}; trong đó lồng {ind.get('para_nested.middle', 0) + ind.get('para_nested.back', 0)})"
+    )
     print(f"  từ khoá trong câu của gate    : {gate_keywords}")
-    print(f"  phần tử <bcp14> (độc lập)     : {ind.get('bcp14.middle', 0) + ind.get('bcp14.back', 0)} "
-          f"(thân {ind.get('bcp14.middle', 0)}, phụ lục {ind.get('bcp14.back', 0)})")
+    print(
+        f"  phần tử <bcp14> (độc lập)     : {ind.get('bcp14.middle', 0) + ind.get('bcp14.back', 0)} "
+        f"(thân {ind.get('bcp14.middle', 0)}, phụ lục {ind.get('bcp14.back', 0)})"
+    )
     print(f"  ID trùng                      : {len(reqs) - len({r.sentence_id for r in reqs})}")
 
     pairs = [(r.sentence_id, r.text) for r in reqs]

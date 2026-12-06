@@ -1,0 +1,8 @@
+requirement MASQUE-0008 from RFC9297§3.4#p2s2 modal MUST type C
+actor server
+state connected
+# Capsule-Protocol với giá trị false (?0) có ngữ nghĩa như không có header này (phải trả 2xx, không từ chối 4xx).
+trigger receive(request) where capsule.protocol_bool == 0
+expect send_response(status_2xx) within 2000ms
+forbid send_response(status_4xx)
+variants boundary(capsule.protocol_bool, 0)

@@ -1,0 +1,8 @@
+requirement MASQUE-0001 from RFC9298§3#p6s1 modal MUST type B
+actor server
+state connected
+# target_port nằm ngoài miền hợp lệ [1..65535] phải bị từ chối (không được trả 2xx).
+trigger receive(request) where target.port > 65535
+expect send_response(status_4xx) within 2000ms
+forbid send_response(status_2xx)
+variants boundary(target.port, 65536), max(target.port), random(target.port, k=3, stratified), valid_random(target.port, k=3)

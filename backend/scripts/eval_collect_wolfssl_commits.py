@@ -20,8 +20,19 @@ import yaml
 
 CONFIG = Path(__file__).resolve().parents[1] / "eval" / "config" / "eval.yaml"
 FIELDS = [
-    "sha", "parent", "date", "split", "subject", "keywords", "files", "touches_src", "touches_tests",
-    "type", "keep", "requirement", "notes",
+    "sha",
+    "parent",
+    "date",
+    "split",
+    "subject",
+    "keywords",
+    "files",
+    "touches_src",
+    "touches_tests",
+    "type",
+    "keep",
+    "requirement",
+    "notes",
 ]
 SRC_RE = re.compile(r"^(src|wolfssl)/")
 TEST_RE = re.compile(r"(^|/)(tests?|scripts)/|(^|/)test[^/]*\.[ch]$|unit\.test", re.IGNORECASE)
@@ -46,8 +57,15 @@ def main() -> int:
     kws = [k.lower() for k in cfg["commit_keywords"]]
 
     fmt = SEP.join(["%H", "%P", "%cs", "%s", "%B"]) + REC
-    raw = git(a.repo, "log", a.rev, "--no-merges", f"--since={cfg['window']['since']}",
-              f"--until={cfg['window']['until']}", f"--format={fmt}")
+    raw = git(
+        a.repo,
+        "log",
+        a.rev,
+        "--no-merges",
+        f"--since={cfg['window']['since']}",
+        f"--until={cfg['window']['until']}",
+        f"--format={fmt}",
+    )
     rows: list[dict[str, object]] = []
     for rec in filter(None, (r.strip("\n") for r in raw.split(REC))):
         sha, parents, day, subject, body = rec.split(SEP, 4)
@@ -55,14 +73,23 @@ def main() -> int:
         if not hits:
             continue
         files = [f for f in git(a.repo, "show", "--no-renames", "--name-only", "--format=", sha).splitlines() if f]
-        rows.append({
-            "sha": sha, "parent": parents.split()[0] if parents else "", "date": day,
-            "split": "eval" if date.fromisoformat(day) >= cutoff else "dev",
-            "subject": subject, "keywords": ";".join(hits), "files": len(files),
-            "touches_src": int(any(SRC_RE.match(f) for f in files)),
-            "touches_tests": int(any(TEST_RE.search(f) for f in files)),
-            "type": "", "keep": "", "requirement": "", "notes": "",
-        })
+        rows.append(
+            {
+                "sha": sha,
+                "parent": parents.split()[0] if parents else "",
+                "date": day,
+                "split": "eval" if date.fromisoformat(day) >= cutoff else "dev",
+                "subject": subject,
+                "keywords": ";".join(hits),
+                "files": len(files),
+                "touches_src": int(any(SRC_RE.match(f) for f in files)),
+                "touches_tests": int(any(TEST_RE.search(f) for f in files)),
+                "type": "",
+                "keep": "",
+                "requirement": "",
+                "notes": "",
+            }
+        )
 
     rows.sort(key=lambda r: str(r["date"]))
     a.out.parent.mkdir(parents=True, exist_ok=True)

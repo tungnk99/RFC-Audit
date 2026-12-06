@@ -1,0 +1,14 @@
+implementation: masque-go
+repo: https://github.com/quic-go/masque-go
+build:
+  steps:
+    - go build -o /sut/masque-proxy ./cmd/proxy
+roles:
+  server:
+    cmd: "/sut/masque-proxy -t https://127.0.0.1:{port}/.well-known/masque/udp/{target_host}/{target_port}/ -b 127.0.0.1:{port} -k /sut/key.pem -c /sut/cert.pem"
+lifecycle:
+  per_case_process: true
+  ready_check: {kind: udp_bound, port: "{port}", timeout_s: 5}
+  sanity_case: "masque:connect_udp_echo"
+  stop_signal: SIGTERM
+resources: {cpus: 1, memory: 512m, pids: 128, timeout_s: 60}

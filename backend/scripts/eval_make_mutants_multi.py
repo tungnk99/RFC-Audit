@@ -43,7 +43,9 @@ GRP = "            case WC_NO_ERR_TRACE(MATCH_SUITE_ERROR):\n            case WC
 INC = "            case WC_NO_ERR_TRACE(INCOMPLETE_DATA):\n                return missing_extension;\n"
 BIND = "            case WC_NO_ERR_TRACE(BAD_BINDER):\n                return decrypt_error;"
 GRP_NO_KS = "            case WC_NO_ERR_TRACE(MATCH_SUITE_ERROR):\n            case WC_NO_ERR_TRACE(MISSING_HANDSHAKE_DATA):\n            case WC_NO_ERR_TRACE(PSK_MISSING_ERROR):\n                return handshake_failure;"
-VER = "                        SendAlert(ssl, alert_fatal,\n                            wolfssl_alert_protocol_version);"
+VER = (
+    "                        SendAlert(ssl, alert_fatal,\n                            wolfssl_alert_protocol_version);"
+)
 SITE2 = base.SITE2
 
 
@@ -60,7 +62,10 @@ class M:
 
 def ks_to(alert: str) -> tuple[tuple[str, str], ...]:
     """KEY_SHARE_ERROR rời nhóm handshake_failure và được ánh xạ sang `alert`."""
-    return ((GRP, GRP_NO_KS), (INC, f"            case WC_NO_ERR_TRACE(KEY_SHARE_ERROR):\n                return {alert};\n" + INC))
+    return (
+        (GRP, GRP_NO_KS),
+        (INC, f"            case WC_NO_ERR_TRACE(KEY_SHARE_ERROR):\n                return {alert};\n" + INC),
+    )
 
 
 # Chỉ chấp nhận phép sửa/xoá DÒNG CÓ SẴN trong mã thật (đổi hằng số alert, xoá lệnh gọi, đổi ngưỡng, đảo nhãn). Các mutant dưới đây có thêm mã mới
@@ -72,66 +77,284 @@ EXCLUDED = {
 
 MUTANTS: tuple[M, ...] = (
     # ---- U: loại bản ghi lạ ⇒ unexpected_message
-    M("U1", "U", "WRONG_ALERT", "VIOLATION", "Loại bản ghi không định nghĩa bị cảnh báo illegal_parameter thay vì unexpected_message.",
-      ((UNK, UNK.replace("unexpected_message", "illegal_parameter")),)),
-    M("U2", "U", "DEL_ALERT", "VIOLATION", "Bỏ lời gọi gửi unexpected_message: bản ghi loại lạ bị từ chối lặng lẽ, không cảnh báo.",
-      ((UNK, UNK.replace(UNK_ALERT, "")),)),
-    M("U3", "U", "IFDEF_TRAP", "VIOLATION", "Lời gọi gửi unexpected_message bị bọc trong #ifdef của macro không bao giờ bật (bẫy đọc lướt).",
-      ((UNK, UNK.replace(UNK_ALERT, "#ifdef RFCV_MUTANT_ALERT_ENABLED\n" + UNK_ALERT + "#endif\n")),)),
-    M("U4", "U", "WRONG_ALERT_OTHER", "VIOLATION", "Loại bản ghi lạ bị cảnh báo decode_error thay vì unexpected_message.",
-      ((UNK, UNK.replace("unexpected_message", "decode_error")),)),
-    M("U5", "U", "WRONG_ALERT_NARROW", "VIOLATION",
-      "Chỉ loại bản ghi 77 (ngoài các giá trị 0, 99, 255 mà RBS thử) mất cảnh báo; các loại còn lại vẫn đúng. Tinh vi: phụ thuộc độ phủ biến thể của oracle.",
-      ((UNK, UNK.replace(UNK_ALERT, "                    if (ssl->curRL.type != 77)\n    " + UNK_ALERT)),), subtle=True),
-    M("U6", "U", "EQUIVALENT", "COMPLIANT", "Đưa mã cảnh báo qua biến cục bộ: hành vi quan sát được không đổi.",
-      ((UNK, UNK.replace(UNK_ALERT, "                    {\n                        int rfcvAlert = unexpected_message;\n                        SendAlert(ssl, alert_fatal, rfcvAlert);\n                    }\n")),)),
-    M("U7", "U", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của lỗi độ dài bản ghi (record_overflow ⇒ decode_error): không liên quan tới loại bản ghi.",
-      ((LEN, LEN.replace("record_overflow", "decode_error")),)),
-    M("U8", "U", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của VERSION_ERROR phía khách: không liên quan tới loại bản ghi.",
-      ((VER, VER.replace("wolfssl_alert_protocol_version", "illegal_parameter")),)),
+    M(
+        "U1",
+        "U",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "Loại bản ghi không định nghĩa bị cảnh báo illegal_parameter thay vì unexpected_message.",
+        ((UNK, UNK.replace("unexpected_message", "illegal_parameter")),),
+    ),
+    M(
+        "U2",
+        "U",
+        "DEL_ALERT",
+        "VIOLATION",
+        "Bỏ lời gọi gửi unexpected_message: bản ghi loại lạ bị từ chối lặng lẽ, không cảnh báo.",
+        ((UNK, UNK.replace(UNK_ALERT, "")),),
+    ),
+    M(
+        "U3",
+        "U",
+        "IFDEF_TRAP",
+        "VIOLATION",
+        "Lời gọi gửi unexpected_message bị bọc trong #ifdef của macro không bao giờ bật (bẫy đọc lướt).",
+        ((UNK, UNK.replace(UNK_ALERT, "#ifdef RFCV_MUTANT_ALERT_ENABLED\n" + UNK_ALERT + "#endif\n")),),
+    ),
+    M(
+        "U4",
+        "U",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "Loại bản ghi lạ bị cảnh báo decode_error thay vì unexpected_message.",
+        ((UNK, UNK.replace("unexpected_message", "decode_error")),),
+    ),
+    M(
+        "U5",
+        "U",
+        "WRONG_ALERT_NARROW",
+        "VIOLATION",
+        "Chỉ loại bản ghi 77 (ngoài các giá trị 0, 99, 255 mà RBS thử) mất cảnh báo; các loại còn lại vẫn đúng. Tinh vi: phụ thuộc độ phủ biến thể của oracle.",
+        ((UNK, UNK.replace(UNK_ALERT, "                    if (ssl->curRL.type != 77)\n    " + UNK_ALERT)),),
+        subtle=True,
+    ),
+    M(
+        "U6",
+        "U",
+        "EQUIVALENT",
+        "COMPLIANT",
+        "Đưa mã cảnh báo qua biến cục bộ: hành vi quan sát được không đổi.",
+        (
+            (
+                UNK,
+                UNK.replace(
+                    UNK_ALERT,
+                    "                    {\n                        int rfcvAlert = unexpected_message;\n                        SendAlert(ssl, alert_fatal, rfcvAlert);\n                    }\n",
+                ),
+            ),
+        ),
+    ),
+    M(
+        "U7",
+        "U",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của lỗi độ dài bản ghi (record_overflow ⇒ decode_error): không liên quan tới loại bản ghi.",
+        ((LEN, LEN.replace("record_overflow", "decode_error")),),
+    ),
+    M(
+        "U8",
+        "U",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của VERSION_ERROR phía khách: không liên quan tới loại bản ghi.",
+        ((VER, VER.replace("wolfssl_alert_protocol_version", "illegal_parameter")),),
+    ),
     # ---- G: không có nhóm chung ⇒ handshake_failure | insufficient_security
-    M("G1", "G", "WRONG_ALERT", "VIOLATION", "KEY_SHARE_ERROR (không có nhóm chung) được ánh xạ sang illegal_parameter thay vì handshake_failure.",
-      ks_to("illegal_parameter")),
-    M("G2", "G", "WRONG_ALERT_OTHER", "VIOLATION", "KEY_SHARE_ERROR được ánh xạ sang internal_error.", ks_to("internal_error")),
-    M("G3", "G", "WRONG_ALERT_OTHER", "VIOLATION", "KEY_SHARE_ERROR được ánh xạ sang decode_error.", ks_to("decode_error")),
-    M("G4", "G", "ALLOWED_ALTERNATIVE", "COMPLIANT",
-      "KEY_SHARE_ERROR được ánh xạ sang insufficient_security: RFC 8446 §4.1.1 cho phép (RBS có accept_alternatives).", ks_to("insufficient_security")),
-    M("G5", "G", "EQUIVALENT", "COMPLIANT", "Đổi thứ tự nhãn case trong cùng nhóm handshake_failure: hành vi không đổi.",
-      ((GRP, "            case WC_NO_ERR_TRACE(MATCH_SUITE_ERROR):\n            case WC_NO_ERR_TRACE(MISSING_HANDSHAKE_DATA):\n            case WC_NO_ERR_TRACE(PSK_MISSING_ERROR):\n            case WC_NO_ERR_TRACE(KEY_SHARE_ERROR):\n                return handshake_failure;"),)),
-    M("G6", "G", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của BAD_BINDER (decrypt_error ⇒ illegal_parameter): không liên quan tới nhóm chung.",
-      ((BIND, BIND.replace("decrypt_error", "illegal_parameter")),)),
-    M("G7", "G", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của INCOMPLETE_DATA (missing_extension ⇒ decode_error): không liên quan tới nhóm chung.",
-      ((INC, INC.replace("missing_extension", "decode_error")),)),
+    M(
+        "G1",
+        "G",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "KEY_SHARE_ERROR (không có nhóm chung) được ánh xạ sang illegal_parameter thay vì handshake_failure.",
+        ks_to("illegal_parameter"),
+    ),
+    M(
+        "G2",
+        "G",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "KEY_SHARE_ERROR được ánh xạ sang internal_error.",
+        ks_to("internal_error"),
+    ),
+    M(
+        "G3",
+        "G",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "KEY_SHARE_ERROR được ánh xạ sang decode_error.",
+        ks_to("decode_error"),
+    ),
+    M(
+        "G4",
+        "G",
+        "ALLOWED_ALTERNATIVE",
+        "COMPLIANT",
+        "KEY_SHARE_ERROR được ánh xạ sang insufficient_security: RFC 8446 §4.1.1 cho phép (RBS có accept_alternatives).",
+        ks_to("insufficient_security"),
+    ),
+    M(
+        "G5",
+        "G",
+        "EQUIVALENT",
+        "COMPLIANT",
+        "Đổi thứ tự nhãn case trong cùng nhóm handshake_failure: hành vi không đổi.",
+        (
+            (
+                GRP,
+                "            case WC_NO_ERR_TRACE(MATCH_SUITE_ERROR):\n            case WC_NO_ERR_TRACE(MISSING_HANDSHAKE_DATA):\n            case WC_NO_ERR_TRACE(PSK_MISSING_ERROR):\n            case WC_NO_ERR_TRACE(KEY_SHARE_ERROR):\n                return handshake_failure;",
+            ),
+        ),
+    ),
+    M(
+        "G6",
+        "G",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của BAD_BINDER (decrypt_error ⇒ illegal_parameter): không liên quan tới nhóm chung.",
+        ((BIND, BIND.replace("decrypt_error", "illegal_parameter")),),
+    ),
+    M(
+        "G7",
+        "G",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của INCOMPLETE_DATA (missing_extension ⇒ decode_error): không liên quan tới nhóm chung.",
+        ((INC, INC.replace("missing_extension", "decode_error")),),
+    ),
     # ---- R: bản ghi quá dài ⇒ record_overflow (kiểu lỗi mới)
-    M("R9", "R", "WRONG_ALERT_FULL", "VIOLATION", "Cả hai đường kiểm tra độ dài gửi illegal_parameter thay vì record_overflow.",
-      ((base.SITE1, base.SITE1.replace("record_overflow", "illegal_parameter", 1)), (SITE2, SITE2.replace("record_overflow", "illegal_parameter", 1)))),
-    M("R10", "R", "WRONG_ALERT_HEADER_ONLY", "VIOLATION", "Chỉ đường kiểm tra tiêu đề (độ dài > 16486) gửi internal_error; đường sau giải mã vẫn đúng.",
-      ((base.SITE1, base.SITE1.replace("record_overflow", "internal_error", 1)),)),
-    M("R11", "R", "EQUIVALENT", "COMPLIANT", "Đưa mã cảnh báo qua biến cục bộ ở đường sau giải mã: hành vi không đổi.",
-      ((SITE2, SITE2.replace("SendAlert(ssl, alert_fatal, record_overflow);", "{ int rfcvAlert = record_overflow; SendAlert(ssl, alert_fatal, rfcvAlert); }")),)),
-    M("R12", "R", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của loại bản ghi lạ (unexpected_message ⇒ illegal_parameter): không liên quan tới độ dài.",
-      ((UNK, UNK.replace("unexpected_message", "illegal_parameter")),)),
+    M(
+        "R9",
+        "R",
+        "WRONG_ALERT_FULL",
+        "VIOLATION",
+        "Cả hai đường kiểm tra độ dài gửi illegal_parameter thay vì record_overflow.",
+        (
+            (base.SITE1, base.SITE1.replace("record_overflow", "illegal_parameter", 1)),
+            (SITE2, SITE2.replace("record_overflow", "illegal_parameter", 1)),
+        ),
+    ),
+    M(
+        "R10",
+        "R",
+        "WRONG_ALERT_HEADER_ONLY",
+        "VIOLATION",
+        "Chỉ đường kiểm tra tiêu đề (độ dài > 16486) gửi internal_error; đường sau giải mã vẫn đúng.",
+        ((base.SITE1, base.SITE1.replace("record_overflow", "internal_error", 1)),),
+    ),
+    M(
+        "R11",
+        "R",
+        "EQUIVALENT",
+        "COMPLIANT",
+        "Đưa mã cảnh báo qua biến cục bộ ở đường sau giải mã: hành vi không đổi.",
+        (
+            (
+                SITE2,
+                SITE2.replace(
+                    "SendAlert(ssl, alert_fatal, record_overflow);",
+                    "{ int rfcvAlert = record_overflow; SendAlert(ssl, alert_fatal, rfcvAlert); }",
+                ),
+            ),
+        ),
+    ),
+    M(
+        "R12",
+        "R",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của loại bản ghi lạ (unexpected_message ⇒ illegal_parameter): không liên quan tới độ dài.",
+        ((UNK, UNK.replace("unexpected_message", "illegal_parameter")),),
+    ),
     # ---- đợt 2 (đẩy bộ lên 50 mẫu): kiểu lỗi và vị trí mới
-    M("U13", "U", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của đường độ dài sau giải mã (record_overflow ⇒ decode_error): không liên quan tới loại bản ghi.",
-      ((SITE2, SITE2.replace("record_overflow", "decode_error", 1)),)),
-    M("U14", "U", "WRONG_ALERT_OTHER", "VIOLATION", "Loại bản ghi lạ bị cảnh báo handshake_failure thay vì unexpected_message.",
-      ((UNK, UNK.replace("unexpected_message", "handshake_failure")),)),
-    M("G8", "G", "WRONG_ALERT_OTHER", "VIOLATION", "KEY_SHARE_ERROR được ánh xạ sang protocol_version.", ks_to("wolfssl_alert_protocol_version")),
-    M("G9", "G", "WRONG_ALERT_OTHER", "VIOLATION", "KEY_SHARE_ERROR được ánh xạ sang unexpected_message.", ks_to("unexpected_message")),
-    M("G11", "G", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của MATCH_SUITE_ERROR (handshake_failure ⇒ illegal_parameter): lỗi cipher suite, không phải nhóm chung.",
-      ((GRP, "            case WC_NO_ERR_TRACE(MATCH_SUITE_ERROR):\n                return illegal_parameter;\n            case WC_NO_ERR_TRACE(KEY_SHARE_ERROR):\n            case WC_NO_ERR_TRACE(MISSING_HANDSHAKE_DATA):\n            case WC_NO_ERR_TRACE(PSK_MISSING_ERROR):\n                return handshake_failure;"),)),
-    M("G12", "G", "WRONG_ALERT_OTHER", "VIOLATION", "KEY_SHARE_ERROR được ánh xạ sang bad_certificate.", ks_to("bad_certificate")),
-    M("R13", "R", "WRONG_ALERT_POSTDECRYPT", "VIOLATION",
-      "Chỉ đường kiểm tra sau giải mã (16402–16486) gửi internal_error; trên 16486 vẫn đúng. Tinh vi: cùng kiểu M4 với mã cảnh báo khác.",
-      ((SITE2, SITE2.replace("record_overflow", "internal_error", 1)),), subtle=True),
-    M("R14", "R", "WRONG_ALERT_FULL", "VIOLATION", "Cả hai đường kiểm tra độ dài gửi decode_error thay vì record_overflow.",
-      ((base.SITE1, base.SITE1.replace("record_overflow", "decode_error", 1)), (SITE2, SITE2.replace("record_overflow", "decode_error", 1)))),
-    M("R15", "R", "DEL_ALERT_POSTDECRYPT", "VIOLATION", "Chỉ đường kiểm tra sau giải mã bỏ cảnh báo record_overflow. Tinh vi: bản ghi quá dài rõ ràng vẫn được cảnh báo.",
-      ((SITE2, SITE2.replace("                    SendAlert(ssl, alert_fatal, record_overflow);\n", "", 1)),), subtle=True),
-    M("R16", "R", "EQUIVALENT", "COMPLIANT", "Đổi nội dung thông điệp nhật ký ở đường sau giải mã: hành vi quan sát được không đổi.",
-      ((SITE2, SITE2.replace("Encrypted data too long", "Encrypted record too long", 1)),)),
-    M("R17", "R", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của BAD_BINDER (decrypt_error ⇒ illegal_parameter): không liên quan tới độ dài.",
-      ((BIND, BIND.replace("decrypt_error", "illegal_parameter")),)),
+    M(
+        "U13",
+        "U",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của đường độ dài sau giải mã (record_overflow ⇒ decode_error): không liên quan tới loại bản ghi.",
+        ((SITE2, SITE2.replace("record_overflow", "decode_error", 1)),),
+    ),
+    M(
+        "U14",
+        "U",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "Loại bản ghi lạ bị cảnh báo handshake_failure thay vì unexpected_message.",
+        ((UNK, UNK.replace("unexpected_message", "handshake_failure")),),
+    ),
+    M(
+        "G8",
+        "G",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "KEY_SHARE_ERROR được ánh xạ sang protocol_version.",
+        ks_to("wolfssl_alert_protocol_version"),
+    ),
+    M(
+        "G9",
+        "G",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "KEY_SHARE_ERROR được ánh xạ sang unexpected_message.",
+        ks_to("unexpected_message"),
+    ),
+    M(
+        "G11",
+        "G",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của MATCH_SUITE_ERROR (handshake_failure ⇒ illegal_parameter): lỗi cipher suite, không phải nhóm chung.",
+        (
+            (
+                GRP,
+                "            case WC_NO_ERR_TRACE(MATCH_SUITE_ERROR):\n                return illegal_parameter;\n            case WC_NO_ERR_TRACE(KEY_SHARE_ERROR):\n            case WC_NO_ERR_TRACE(MISSING_HANDSHAKE_DATA):\n            case WC_NO_ERR_TRACE(PSK_MISSING_ERROR):\n                return handshake_failure;",
+            ),
+        ),
+    ),
+    M(
+        "G12",
+        "G",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "KEY_SHARE_ERROR được ánh xạ sang bad_certificate.",
+        ks_to("bad_certificate"),
+    ),
+    M(
+        "R13",
+        "R",
+        "WRONG_ALERT_POSTDECRYPT",
+        "VIOLATION",
+        "Chỉ đường kiểm tra sau giải mã (16402–16486) gửi internal_error; trên 16486 vẫn đúng. Tinh vi: cùng kiểu M4 với mã cảnh báo khác.",
+        ((SITE2, SITE2.replace("record_overflow", "internal_error", 1)),),
+        subtle=True,
+    ),
+    M(
+        "R14",
+        "R",
+        "WRONG_ALERT_FULL",
+        "VIOLATION",
+        "Cả hai đường kiểm tra độ dài gửi decode_error thay vì record_overflow.",
+        (
+            (base.SITE1, base.SITE1.replace("record_overflow", "decode_error", 1)),
+            (SITE2, SITE2.replace("record_overflow", "decode_error", 1)),
+        ),
+    ),
+    M(
+        "R15",
+        "R",
+        "DEL_ALERT_POSTDECRYPT",
+        "VIOLATION",
+        "Chỉ đường kiểm tra sau giải mã bỏ cảnh báo record_overflow. Tinh vi: bản ghi quá dài rõ ràng vẫn được cảnh báo.",
+        ((SITE2, SITE2.replace("                    SendAlert(ssl, alert_fatal, record_overflow);\n", "", 1)),),
+        subtle=True,
+    ),
+    M(
+        "R16",
+        "R",
+        "EQUIVALENT",
+        "COMPLIANT",
+        "Đổi nội dung thông điệp nhật ký ở đường sau giải mã: hành vi quan sát được không đổi.",
+        ((SITE2, SITE2.replace("Encrypted data too long", "Encrypted record too long", 1)),),
+    ),
+    M(
+        "R17",
+        "R",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của BAD_BINDER (decrypt_error ⇒ illegal_parameter): không liên quan tới độ dài.",
+        ((BIND, BIND.replace("decrypt_error", "illegal_parameter")),),
+    ),
 )
 
 
@@ -193,7 +416,7 @@ def main() -> int:
         print(m.id, m.family, m.expected, sha[:12], spans, flush=True)
     for mid, why_excluded in EXCLUDED.items():
         if mid in done:
-            done[mid]['excluded'] = why_excluded
+            done[mid]["excluded"] = why_excluded
     ordered = [done[m.id] for m in MUTANTS if m.id in done]
     out.write_text(
         "# Bộ lỗi tự sinh đa họ yêu cầu (U/G/R). Nhãn `expected` chốt theo ngữ nghĩa phép sửa TRƯỚC khi chạy (scripts/eval_make_mutants_multi.py).\n"

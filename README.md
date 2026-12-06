@@ -4,7 +4,7 @@
 
 *Kiểm chứng tự động và an toàn sự tuân thủ đặc tả giao thức mạng (RFC) dựa trên bằng chứng, dùng hệ thống AI đa tác tử.* Master's thesis project by Nguyễn Kỳ Tùng (supervisor: Dr. Tống Văn Vạn). Documentation is written in Vietnamese; this page is the English entry point.
 
-> **Project status: research prototype.** The full investigation loop runs end to end with real LLMs, but on a *simulated* system under test. Measurements on real implementations (wolfSSL) have **not** been made yet. See [Status](#status) for the exact boundary.
+> **Project status: research prototype.** The full investigation loop runs end to end with real LLMs, and has been run against real implementations in Docker (wolfSSL, OpenSSL, Dropbear, ngtcp2, and others, across TLS 1.3, HTTP/2, DNS, SSH and QUIC). Most bugs in the benchmark are hand-made mutants, and the number of real bugs is small. See [Status](#status) for the exact boundary.
 
 ## The problem
 
@@ -99,7 +99,7 @@ More commands and the full architecture: [backend/README.md](backend/README.md).
 | RFC gate for RFCXML and plain-text RFCs | Implemented; measured on DNS, SSH and HPACK RFCs |
 | Adversarial checks (injection, secret leakage, suspicious-branch scan) | Unit-tested; live adversarial runs pending |
 | Web UI, auth, review loop, output gate, reports | Implemented and tested |
-| **Run against real implementations (wolfSSL)** | **Not yet**: needs the real test backend and Docker-based SUT launcher; no experimental results exist |
+| **Run against real implementations (wolfSSL, OpenSSL, Dropbear, ngtcp2)** | **Done in Docker**: `DockerSutLauncher` and `TlsfuzzerBackend` are implemented and registered, with real LCOV coverage. Results are in [real_data_report](docs/04_evaluation/real_data_report.md) and the [evolution insights](docs/04_evaluation/evolution_insights_gen34_gen43.md). Caveats: few real bugs (most are mutants), mutant labels set by the builders, small samples |
 | RFC Analyst (two-stream translation), STATIC_QUERY, incremental re-verification, CI mode | Planned |
 
 Known limitations are listed openly in the [improvement log](docs/05_project/improvement_log.md#hạn-chế-đã-biết-cho-phần-hạn-chế-của-luận-văn): single model family (DeepSeek) for now, no statistical results yet, and RFC 8446 has no official XML source.

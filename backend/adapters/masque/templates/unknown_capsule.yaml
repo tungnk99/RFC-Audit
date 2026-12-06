@@ -1,0 +1,13 @@
+id: masque.capsule.unknown_type
+requirement_types: [C]
+rfc_refs: ["RFC9297§3.2", "RFC9297§5.4"]
+checks_behavior: "Capsule loại không xác định (0x17) -> bỏ qua im lặng, đường hầm vẫn chuyển tiếp UDP"
+variant_class: unknown_type
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3"}}
+  - {op: complete_handshake, args: {protocol: connect-udp}}
+  - {op: send_msg, args: {type: capsule, capsule_type: "$capsule.type", payload: "rfcv-grease", truncate_bytes: 0, fin: false, probe_echo: true}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {capsule.type: from_variant}
+oracle: {pass: "tunnel_alive", fail: "stream or connection closed", error: "sanity_failed"}

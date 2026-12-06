@@ -131,7 +131,10 @@ async def main(kind: str, outdir: Path) -> None:
             verdict = await loop.investigate(inv)
             if os.environ.get("RFCV_EXPLAIN") == "1":  # bước giải thích sau kết luận (Report agent + Output gate)
                 explanation = await loop.explain(inv, verdict)
-                print("giải thích:", "được Output gate nhận" if explanation else "bị bỏ (xem sự kiện explanation_rejected)")
+                print(
+                    "giải thích:",
+                    "được Output gate nhận" if explanation else "bị bỏ (xem sự kiện explanation_rejected)",
+                )
     print(f"\n##### KẾT QUẢ ({kind}, impl={impl.name}) #####")
     print("nhãn:", verdict.label.value, "| quy tắc:", verdict.rule, "| dừng:", verdict.stop_reason.value)
     print("assurance:", verdict.assurance, "| chuỗi hash bằng chứng:", "OK" if store.verify_chain().ok else "HỎNG")

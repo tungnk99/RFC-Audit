@@ -1,0 +1,12 @@
+id: masque.connect_udp.port_zero
+requirement_types: [B]
+rfc_refs: ["RFC9298§3"]
+checks_behavior: "CONNECT-UDP với target_port = 0 -> từ chối 4xx (không trả 2xx)"
+variant_class: length_bound
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3"}}
+  - {op: send_msg, args: {type: connect_udp, method: CONNECT, protocol: connect-udp, target_host: "127.0.0.1", target_port: "$target.port"}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {target.port: from_variant}
+oracle: {pass: "4xx response", fail: "2xx response", error: "sanity_failed"}

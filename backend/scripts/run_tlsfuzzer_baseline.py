@@ -51,9 +51,7 @@ LIST_CMD = f"cd /sut && {PY} {SCRIPT} -h 127.0.0.1 -p {PORT} -n 0 2>&1"
 def docker(tag: str, *args: str, stdin: str | None = None, timeout: int = 3600) -> subprocess.CompletedProcess[str]:
     """Chạy một container. Truyền stdin dạng bytes: ở chế độ văn bản Windows đổi \n thành \r\n làm hỏng tên ca."""
     cmd = ["docker", "run", "--rm", "-i", "--network", "none", "--entrypoint", "sh", IMAGE.format(tag=tag), "-c", *args]
-    raw = subprocess.run(
-        cmd, input=(stdin or "").encode("utf-8"), capture_output=True, timeout=timeout, check=False
-    )
+    raw = subprocess.run(cmd, input=(stdin or "").encode("utf-8"), capture_output=True, timeout=timeout, check=False)
     return subprocess.CompletedProcess(
         cmd, raw.returncode, raw.stdout.decode("utf-8", "replace"), raw.stderr.decode("utf-8", "replace")
     )

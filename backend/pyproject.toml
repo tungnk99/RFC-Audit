@@ -77,6 +77,8 @@ extend-immutable-calls = ["fastapi.Depends"]  # `user: User = Depends(...)` là 
 
 [tool.pyright]
 include = ["src", "agents"]
+# Chạy bên trong container SUT (có aioquic), không nằm trong môi trường của lõi.
+exclude = ["src/rfcv/backends/masque/runner.py"]
 pythonVersion = "3.12"
 typeCheckingMode = "strict"
 reportMissingTypeStubs = false

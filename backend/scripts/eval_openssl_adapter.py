@@ -66,7 +66,9 @@ def make_adapter(name: str, full: str, rbs: Path) -> Path:
     text = re.sub(r"^references:.*\n", 'references: ["wolfssl", "gnutls"]\n', text, flags=re.M)
     text, n = re.subn(r"^locator_hints:\n(?:(?:  .*|)\n)+?(?=# Cờ build)", HINTS, text, count=1, flags=re.M)
     assert n == 1, "không thay được locator_hints"
-    text = re.sub(r"^build_flags:.*\n", 'build_flags: ["no-shared", "no-tests", "no-docs", "no-afalgeng"]\n', text, flags=re.M)
+    text = re.sub(
+        r"^build_flags:.*\n", 'build_flags: ["no-shared", "no-tests", "no-docs", "no-afalgeng"]\n', text, flags=re.M
+    )
     text = re.sub(
         r"^code_scope:\n(?:  .*\n)+",
         'code_scope:\n  include: ["ssl/**", "include/openssl/**", "include/internal/**"]\n'

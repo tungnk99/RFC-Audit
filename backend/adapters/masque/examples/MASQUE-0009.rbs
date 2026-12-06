@@ -1,0 +1,8 @@
+requirement MASQUE-0009 from RFC9297§3.2#p12s1 modal MUST type C
+actor server
+state connected
+# Giao thức Capsule MUST NOT dùng kèm Content-Type / Content-Length / Transfer-Encoding; yêu cầu vi phạm phải bị từ chối.
+trigger receive(request) where header.content_type_present == 1
+expect send_response(status_4xx) within 2000ms
+forbid send_response(status_2xx)
+variants boundary(header.content_type_present, 1)

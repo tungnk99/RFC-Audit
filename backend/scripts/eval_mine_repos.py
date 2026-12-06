@@ -28,7 +28,9 @@ MAX_CHANGED = 250
 class RepoSpec:
     paths: tuple[str, ...]  # thư mục/tệp mã lõi TLS (git pathspec)
     alert: re.Pattern[str]  # dấu hiệu mã cảnh báo trong dòng diff
-    test: re.Pattern[str] = re.compile(r"(^|/)(tests?|test_|fuzz|doc|docs|examples?|cmake|build)(/|_)|_test\.|\.md$|\.txt$")
+    test: re.Pattern[str] = re.compile(
+        r"(^|/)(tests?|test_|fuzz|doc|docs|examples?|cmake|build)(/|_)|_test\.|\.md$|\.txt$"
+    )
     client: re.Pattern[str] = re.compile(r"(client|_clnt|cli_|\bcl_)", re.I)
 
 
@@ -37,15 +39,29 @@ SPECS: dict[str, RepoSpec] = {
         ("ssl/statem", "ssl/record", "ssl/t1_lib.c", "ssl/s3_lib.c", "ssl/tls_depr.c"),
         re.compile(r"SSL_AD_\w+|SSL_R_\w+|TLS1_AD_\w+"),
     ),
-    "mbedtls": RepoSpec(("library/ssl_tls.c", "library/ssl_tls13_server.c", "library/ssl_tls12_server.c", "library/ssl_tls13_generic.c"),
-                        re.compile(r"MBEDTLS_SSL_ALERT_MSG_\w+|MBEDTLS_ERR_SSL_\w+")),
-    "gnutls": RepoSpec(("lib/handshake.c", "lib/tls13", "lib/ext", "lib/record.c", "lib/handshake-tls13.c", "lib/supplemental.c"),
-                       re.compile(r"GNUTLS_A_\w+|GNUTLS_E_\w+")),
+    "mbedtls": RepoSpec(
+        (
+            "library/ssl_tls.c",
+            "library/ssl_tls13_server.c",
+            "library/ssl_tls12_server.c",
+            "library/ssl_tls13_generic.c",
+        ),
+        re.compile(r"MBEDTLS_SSL_ALERT_MSG_\w+|MBEDTLS_ERR_SSL_\w+"),
+    ),
+    "gnutls": RepoSpec(
+        ("lib/handshake.c", "lib/tls13", "lib/ext", "lib/record.c", "lib/handshake-tls13.c", "lib/supplemental.c"),
+        re.compile(r"GNUTLS_A_\w+|GNUTLS_E_\w+"),
+    ),
     "s2n-tls": RepoSpec(("tls",), re.compile(r"S2N_ERR_\w+|S2N_TLS_ALERT_\w+|alert")),
-    "rustls": RepoSpec(("rustls/src/server", "rustls/src/msgs", "rustls/src/common_state.rs", "rustls/src/tls13"),
-                       re.compile(r"AlertDescription::\w+|Error::\w+|PeerMisbehaved::\w+|InappropriateMessage")),
+    "rustls": RepoSpec(
+        ("rustls/src/server", "rustls/src/msgs", "rustls/src/common_state.rs", "rustls/src/tls13"),
+        re.compile(r"AlertDescription::\w+|Error::\w+|PeerMisbehaved::\w+|InappropriateMessage"),
+    ),
     "boringssl": RepoSpec(("ssl",), re.compile(r"SSL_AD_\w+|SSL_R_\w+")),
-    "wolfssl": RepoSpec(("src/internal.c", "src/tls13.c", "src/tls.c"), re.compile(r"[a-z_]+_error|\b\w+_alert\b|SendAlert|BUFFER_ERROR|\w+_ERROR\b")),
+    "wolfssl": RepoSpec(
+        ("src/internal.c", "src/tls13.c", "src/tls.c"),
+        re.compile(r"[a-z_]+_error|\b\w+_alert\b|SendAlert|BUFFER_ERROR|\w+_ERROR\b"),
+    ),
 }
 SUBJECT_FIX = re.compile(
     r"\b(fix|reject|require|enforce|validate|check|prevent|disallow|forbid|abort|alert|send|return|handle|should|must|"
@@ -57,7 +73,9 @@ SUBJECT_EXCLUDE = re.compile(
     r"cleanup|clean up|refactor|format|style|typo|spelling|comment|doc fix|changes\b)",
     re.I,
 )
-NOT_DEFAULT = re.compile(r"(DTLS|dtls|QUIC|quic|ECH|\bech\b|SRTP|sniffer|CRYPTO_CB|cryptodev|ASM\b|asm\b|AVX|NEON|SCTP|ktls|KTLS)")
+NOT_DEFAULT = re.compile(
+    r"(DTLS|dtls|QUIC|quic|ECH|\bech\b|SRTP|sniffer|CRYPTO_CB|cryptodev|ASM\b|asm\b|AVX|NEON|SCTP|ktls|KTLS)"
+)
 RFC_REF = re.compile(r"RFC\s*-?\d{4}|section\s+\d+(\.\d+)+|\bMUST\b|\bSHALL\b", re.I)
 
 
@@ -77,7 +95,9 @@ class Commit:
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
+    return subprocess.run(
+        ["git", "-C", str(repo), *args], capture_output=True, text=True, encoding="utf-8", errors="replace"
+    ).stdout
 
 
 def list_commits(repo: Path, spec: RepoSpec, since: str) -> list[Commit]:
@@ -95,7 +115,9 @@ def list_commits(repo: Path, spec: RepoSpec, since: str) -> list[Commit]:
 def features_all(repo: Path, spec: RepoSpec, commits: list[Commit], since: str) -> None:
     """Một lượt `git log -p` cho mọi commit (một lệnh = tải blob theo lô, nhanh hơn nhiều so với `git show` từng commit)."""
     by_sha = {c.sha: c for c in commits}
-    out = git(repo, "log", f"--since={since}", "--no-merges", "-p", "-U0", "--numstat", "--format=@@%H", "--", *spec.paths)
+    out = git(
+        repo, "log", f"--since={since}", "--no-merges", "-p", "-U0", "--numstat", "--format=@@%H", "--", *spec.paths
+    )
     cur: Commit | None = None
     for line in out.splitlines():
         if line.startswith("@@"):
@@ -130,7 +152,9 @@ def classify(c: Commit, spec: RepoSpec) -> str:
         return f"loại: quá lớn (> {MAX_CHANGED} dòng)"
     if NOT_DEFAULT.search(c.subject) or any(NOT_DEFAULT.search(p) for p in c.src_files):
         return "loại: DTLS/QUIC/ECH/tuỳ chọn không mặc định"
-    if re.search(r"\b(client|clienthello-less)\b.*\b(side|only)\b", c.subject, re.I) and not re.search(r"server", c.subject, re.I):
+    if re.search(r"\b(client|clienthello-less)\b.*\b(side|only)\b", c.subject, re.I) and not re.search(
+        r"server", c.subject, re.I
+    ):
         return "loại: phía khách"
     if not SUBJECT_FIX.search(c.subject):
         return "loại: chủ đề không phải sửa/kiểm tra"
@@ -150,14 +174,30 @@ def mine(name: str, since: str) -> Counter[str]:
         w = csv.writer(fh)
         w.writerow(["sha", "parent", "date", "subject", "changed", "alert_delta", "rfc", "files", "stage"])
         for c in commits:
-            w.writerow([c.sha, c.parent, c.date, c.subject, c.changed, c.alert_delta, int(c.rfc), ";".join(c.src_files[:4]), c.stage])
-    return Counter(c.stage.split(":")[0] if c.stage.startswith("loại") else c.stage for c in commits) + Counter({"tổng": len(commits)})
+            w.writerow(
+                [
+                    c.sha,
+                    c.parent,
+                    c.date,
+                    c.subject,
+                    c.changed,
+                    c.alert_delta,
+                    int(c.rfc),
+                    ";".join(c.src_files[:4]),
+                    c.stage,
+                ]
+            )
+    return Counter(c.stage.split(":")[0] if c.stage.startswith("loại") else c.stage for c in commits) + Counter(
+        {"tổng": len(commits)}
+    )
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--since", default="2023-01-01")
-    ap.add_argument("--repos", nargs="*", default=[n for n in SPECS if (WORK / n / ".git").exists() or (WORK / n).exists()])
+    ap.add_argument(
+        "--repos", nargs="*", default=[n for n in SPECS if (WORK / n / ".git").exists() or (WORK / n).exists()]
+    )
     args = ap.parse_args()
     for name in args.repos:
         if not (WORK / name).exists():

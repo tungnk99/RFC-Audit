@@ -14,13 +14,13 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from rfcv.common.hashing import content_hash
 from rfcv.core.trace import TraceLog
 from rfcv.domains.rfc_protocol.payloads import Outcome, Producer, T3Payload, Tier, Witness, WitnessRun
-from rfcv.domains.rfc_protocol.sandbox.backend import Backend, EventTrace, SutLauncher
+from rfcv.domains.rfc_protocol.sandbox.backend import Backend, EventTrace, SutLauncher, ValidationResult
 from rfcv.domains.rfc_protocol.sandbox.dsl import DslSpec
 from rfcv.domains.rfc_protocol.sandbox.witness_cache import WitnessCache, cache_key
 from rfcv.domains.rfc_protocol.schemas import ScenarioProposal
@@ -103,6 +103,10 @@ class TestDriver:
         spec = getattr(self._backend, "dsl", None)
         return spec if isinstance(spec, DslSpec) else None
 
+    def validate_scenario(self, scenario: ScenarioProposal) -> ValidationResult:
+        """Kiểm tĩnh kịch bản với DSL của backend (không chạy gì); công cụ `tester.validate_scenario` dùng."""
+        return self._backend.validate(scenario)
+
     async def run_requirement(
         self,
         *,
@@ -163,6 +167,12 @@ class TestDriver:
                     if not await self._backend.sanity(ep):
                         return CaseResult(Outcome.ERROR, None, "sanity_failed")
                     trace = await self._backend.run(scenario, params, ep, seed)
+                    if coverage and not trace.lcov:
+                        collect_cov: Any = getattr(self._launcher, "collect_coverage", None)
+                        if collect_cov is not None:
+                            lcov_bytes = await collect_cov(ep)
+                            if isinstance(lcov_bytes, bytes) and lcov_bytes:
+                                trace = replace(trace, lcov=lcov_bytes)
                 break
             except NotImplementedError:
                 raise  # khoảng trống cài đặt chứ không phải lỗi môi trường: phải lộ ra, không giấu thành ERROR

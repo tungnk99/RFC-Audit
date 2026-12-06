@@ -1,0 +1,33 @@
+generation: gen-58
+level: L6
+operator: ADD_TECHNIQUE
+target: backend/src/rfcv/domains/rfc_protocol/silent_returns.py, backend/agents/code_reader/handler.py (silent_returns Push + debate FORBIDDEN_FAILED_SITE), backend/tests/test_silent_returns.py
+contribution_type: "Bộ quét 0-token nhánh trả lỗi im lặng (silent_returns.py) cho REACTION_ABSENT/NO_CLOSE và cổng FORBIDDEN_FAILED_SITE cho debate (SSH S4 100% STRICT -> SSH 2/2 STRICT)"
+capability_rung: "bậc 5 (lật SSH Dropbear S4 từ 0/1 sang 1/1 = 100% STRICT trong 69s, hoàn tất 2/2 STRICT cho toàn bộ ca lỗi SSH Dropbear)"
+summary: >
+  Phân tích pháp y chỉ ra nguyên nhân gốc chung của `S4` và `OU4` là dạng `REACTION_ABSENT` (lệnh phát cảnh báo/ngắt kết nối
+  bị xóa chỉ còn nhánh `return` im lặng). Thiết kế (Antigravity) và giao `claude.cmd` triển khai `silent_returns.py`
+  100% trung lập giao thức (quét nhãn `error:/err:/fail:` trả về không gọi phản ứng và nhánh `return -1`/`ERR` trong hàm có
+  phát phản ứng, giới hạn tối đa 3 ứng viên/hàm, đẩy trực tiếp lên đầu `code.candidates` với 0 token LLM) cùng cổng
+  `FORBIDDEN_FAILED_SITE` dùng chung cho `debate` (48/48 targeted tests, 884/884 non-doc tests PASS, 0 lỗi pyright/ruff,
+  6/6 import-linter contracts KEPT).
+  Xác thực sống trên Docker:
+  - **SSH Dropbear `S4`:** lật từ `0/1` → **`1/1 = 100% STRICT`** tại `src/common-kex.c::read_kex_algos [1043, 1044]`
+    trong **69 giây** (`248k` token, cả 2 nhánh đồng thuận đúng ngay lượt 1, `leak_scan.clean = True`), nâng toàn bộ SSH
+    Dropbear lên **`2/2 = 100% STRICT`** (`S3` + `S4`).
+  - **OpenSSL `OU4`:** `VIOLATION (V2)`, `leak_scan.clean = True`; `silent_returns.py` đã đưa đúng
+    `ssl/record/rec_layer_s3.c:852-857` vào top 8 `code.candidates`, nhưng do image OpenSSL không bật LCOV nên nhánh mồi nhử
+    `tls13_validate_record_header` vẫn đánh lừa phân tích tĩnh — tái khẳng định vai trò quyết định của độ phủ thực thi LCOV
+    cho các ca xóa phản ứng kèm mồi nhử đa tầng (tương tự `Q1`).
+motivation: >
+  Giải quyết nút thắt định vị cho lớp lỗi `REACTION_ABSENT` khi lệnh gửi cảnh báo/ngắt kết nối bị xóa hoàn toàn.
+invariants_touched: []
+metrics_before:
+  ssh_s4_defect_hit_strict: 0.0
+  ssh_total_strict: 0.5
+metrics_after:
+  ssh_s4_defect_hit_strict: 1.0
+  ssh_s4_seconds: 69
+  ssh_total_strict: 1.0
+  ou4_target_surfaced_in_top8_silent_returns: true
+  live_2_leak_scan_clean: 1.0

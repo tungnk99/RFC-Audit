@@ -25,7 +25,7 @@ from typing import Any, Literal
 import yaml
 from pydantic import BaseModel, ConfigDict, Field
 
-from agents.common import ORACLE_KEY
+from agents.common import ORACLE_KEY, RBS_KEY
 from agents.tester.schema import ScenarioProposal
 from rfcv.core.context_builder import summarize_evidence, to_jsonable
 from rfcv.core.execution_loop import Investigation, report_json
@@ -87,6 +87,10 @@ class ListExamplesParams(_P):
 class RunScenarioParams(_P):
     scenario: ScenarioProposal
     variant: str | None = Field(None, description="Tên biến thể cần chạy thử; bỏ trống là biến thể đối chứng đầu tiên.")
+
+
+class ValidateScenarioParams(_P):
+    scenario: ScenarioProposal
 
 
 def _text(label: str, body: str, trust: TrustLabel = TrustLabel.DERIVED) -> ToolResult:
@@ -366,6 +370,121 @@ class AgentTools:
             read_only=False,  # chạy trong sandbox, không ghi bằng chứng
         )
 
+    def test_validate_scenario(self) -> ToolSpec:
+        async def handler(p: BaseModel, s: ToolSession) -> ToolResult:
+            assert isinstance(p, ValidateScenarioParams)
+            inv, driver = self._current(s), self._driver()
+            if inv is None or driver is None:
+                return _text("tester.validate_scenario", "Chưa có bộ kiểm tra kịch bản cho yêu cầu này.")
+            check = driver.validate_scenario(p.scenario)
+            errors = list(check.errors)
+            rbs: Any = inv.domain_state.get(RBS_KEY)
+            if rbs is not None:
+                if p.scenario.requirement_id != rbs.requirement_id:
+                    errors.append(f"requirement_id lệch: '{p.scenario.requirement_id}' so với '{rbs.requirement_id}'")
+                expected_fields: set[str] = set()
+                if rbs.where is not None:
+                    expected_fields.add(str(rbs.where.field))
+                for v in rbs.variants:
+                    expected_fields.add(str(v.field))
+                missing_bindings = sorted(f for f in expected_fields if f not in p.scenario.bindings)
+                if expected_fields and missing_bindings:
+                    errors.append(f"thiếu bindings cho trường biến thể của RBS: {', '.join(missing_bindings)}")
+            return _json(
+                "tester.validate_scenario",
+                {"ok": not errors, "errors": errors, "bindings": sorted(p.scenario.bindings)},
+            )
+
+        return ToolSpec(
+            "tester.validate_scenario",
+            "Kiểm tra TĨNH kịch bản với DSL của backend và đối chiếu `requirement_id` + `bindings` của RBS (tức thì, "
+            "không khởi động container). Luôn gọi trước `tester.run_scenario` để bắt ngay lỗi cú pháp/tham số/biến.",
+            ValidateScenarioParams,
+            handler,
+            title="Kiểm tra tĩnh kịch bản",
+        )
+
+    def test_inspect_dsl(self) -> ToolSpec:
+        async def handler(p: BaseModel, s: ToolSession) -> ToolResult:
+            driver = self._driver()
+            dsl = driver.dsl if driver is not None else None
+            if dsl is None:
+                return _text("tester.inspect_dsl", "Backend hiện tại không khai báo DslSpec.", TrustLabel.TRUSTED)
+            return _json("tester.inspect_dsl", dsl.describe(), TrustLabel.TRUSTED)
+
+        return ToolSpec(
+            "tester.inspect_dsl",
+            "Xem gọn đặc tả DSL của backend đang dùng (thao tác hợp lệ, tham số, miền giá trị hữu hạn và ý nghĩa với giao "
+            "thức này) mà không kèm danh sách mẫu dài. Hữu ích khi cần tự thiết kế kịch bản mới không có trong mẫu.",
+            NoParams,
+            handler,
+            title="Xem đặc tả DSL của backend",
+        )
+
+    def test_synthesize_draft(self) -> ToolSpec:
+        async def handler(p: BaseModel, s: ToolSession) -> ToolResult:
+            inv, driver = self._current(s), self._driver()
+            rbs: Any = inv.domain_state.get(RBS_KEY) if inv is not None else None
+            if inv is None or rbs is None:
+                return _text("tester.synthesize_draft", "Không có RBS cho yêu cầu đang xét.")
+            from rfcv.domains.rfc_protocol.scenario_synth import primary_field, synthesize
+
+            matched = synthesize(rbs, self._examples)
+            if matched is not None:
+                return _json(
+                    "tester.synthesize_draft",
+                    {"source": "template_match", "draft": matched.model_dump(mode="json")},
+                )
+            dsl = driver.dsl if driver is not None else None
+            allowed_ops = (
+                set(dsl.ops) if dsl is not None else {"connect", "complete_handshake", "send_raw_record", "expect"}
+            )
+            field = primary_field(rbs)
+            steps: list[dict[str, Any]] = []
+            if "connect" in allowed_ops:
+                steps.append({"op": "connect", "args": {}})
+            state = str(rbs.state).lower()
+            if "complete_handshake" in allowed_ops and state not in {
+                "initial",
+                "pre_handshake",
+                "unconnected",
+                "identification",
+            }:
+                steps.append({"op": "complete_handshake", "args": {}})
+            expect_args: dict[str, Any] = {}
+            if rbs.expect:
+                expect_args["until"] = str(rbs.expect[0])
+            if rbs.within_ms:
+                expect_args["within_ms"] = int(rbs.within_ms)
+            steps.append({"op": "expect", "args": expect_args})
+            bindings = {field: "from_variant"} if field else {}
+            return _json(
+                "tester.synthesize_draft",
+                {
+                    "source": "rbs_skeleton",
+                    "note": "Đây là khung nháp (thiếu bước gửi trigger trước `expect`). Hãy chèn bước gửi/mutate phù hợp với DSL rồi kiểm bằng `tester.validate_scenario`.",
+                    "draft": {
+                        "requirement_id": rbs.requirement_id,
+                        "reach_state": rbs.state,
+                        "steps": steps,
+                        "bindings": bindings,
+                        "example_id": None,
+                    },
+                    "trigger": str(rbs.trigger),
+                    "where": str(rbs.where) if rbs.where is not None else None,
+                    "variants": [getattr(v, "kind", str(v)) for v in rbs.variants],
+                },
+            )
+
+        return ToolSpec(
+            "tester.synthesize_draft",
+            "Tạo khung kịch bản nháp từ RBS hiện tại (tự khớp mẫu nếu có, hoặc dựng sẵn `reach_state`, `connect`, "
+            "`complete_handshake`, `bindings` và `expect` để bạn chỉ cần bổ sung bước trigger). Dùng khi thiết kế kịch bản mới.",
+            NoParams,
+            handler,
+            title="Dựng khung kịch bản nháp từ RBS",
+        )
+
     def specs(self) -> list[ToolSpec]:
         return [
             self.evidence_read_summary(),
@@ -376,4 +495,7 @@ class AgentTools:
             self.rfc_get_definition(),
             self.test_list_examples(),
             self.test_run_scenario(),
+            self.test_validate_scenario(),
+            self.test_inspect_dsl(),
+            self.test_synthesize_draft(),
         ]

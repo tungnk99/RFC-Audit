@@ -1,0 +1,8 @@
+requirement MASQUE-0011 from RFC9298§3.4#p2s1 modal MUST type C
+actor server
+state connected
+# Yêu cầu CONNECT-UDP với :method khác CONNECT (vd GET) là sai định dạng và phải bị từ chối.
+trigger receive(request) where request.bad_method == 1
+expect send_h3_error(h3_message_error) within 2000ms
+forbid send_response(status_2xx)
+variants boundary(request.bad_method, 1)
