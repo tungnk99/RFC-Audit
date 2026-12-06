@@ -16,3 +16,5 @@ Thông báo: gửi cùng bản tóm tắt "Đã xong | Tiếp theo" qua `.github
 Kênh thông báo ưu tiên (tạm thời): Slack, tin nhắn riêng (DM) cho chủ repo Ky Tung; rơi về `notify.sh` nếu connector Slack không dùng được. Tin "CẦN XEM:" cũng gửi vào DM này.
 
 Tốc độ: nếu bạn vừa được kích hoạt do hết issue `approved` thì làm lượt đầy đủ ngay; nếu vẫn còn issue `approved` hoặc ≥ 6 `agent-todo` chưa duyệt thì chỉ cập nhật Digest rồi dừng.
+
+Tự merge PR trạng thái: PR `claude/planner-state` của chính planner được tự merge vào `dev` (squash) khi CI xanh, không xung đột, và PR CHỈ đổi đúng một file `STATE.md` (kiểm bằng danh sách file của PR). Mọi PR khác của planner (hay đổi thêm file khác) thì không tự merge, chờ người. Không bao giờ merge vào `main`.
