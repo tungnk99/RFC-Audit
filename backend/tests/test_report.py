@@ -10,7 +10,18 @@ from helpers import t1, t3
 from rfcv.core.trace import TraceLog
 from rfcv.domains.rfc_protocol.payloads import AspectValue, Outcome
 from rfcv.evidence.store import EvidenceStore
-from rfcv.ui.report import IN_PROGRESS, LABELS, MODAL_ORDER, coverage, load_run, modal_class, to_html, to_json, to_sarif
+from rfcv.ui.report import (
+    IN_PROGRESS,
+    LABELS,
+    MODAL_ORDER,
+    coverage,
+    load_run,
+    modal_class,
+    to_html,
+    to_json,
+    to_repro,
+    to_sarif,
+)
 
 RUN = "run-report"
 # (id, câu RFC, loại, từ khoá, nhãn, quy tắc, assurance, lý do dừng)
@@ -170,6 +181,36 @@ def test_report_command_writes_each_format_from_a_run_directory(tmp_path: Path) 
     assert html.exit_code == 0 and "Báo cáo kiểm chứng" in target.read_text(encoding="utf-8")
     assert runner.invoke(app, ["report", RUN, "--runs", str(tmp_path), "--format", "pdf"]).exit_code == 2
     assert runner.invoke(app, ["report", "run-khong-co", "--runs", str(tmp_path)]).exit_code == 2
+
+
+def test_repro_has_one_command_per_violation_citing_real_evidence_and_keeps_labels(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from rfcv.ui.cli import app
+
+    run_dir = build_run(tmp_path)
+    loaded = load_run(run_dir)
+    text = to_repro(loaded, run_dir)
+    violations = [r for r in loaded.rows if r.label == "VIOLATION"]
+    commands = [line for line in text.splitlines() if line.startswith("rfcv trace ")]
+    assert len(commands) == len(violations) == 1 and f"--requirement {violations[0].requirement_id}" in commands[0]
+    store = EvidenceStore(run_dir / "evidence.db")
+    try:
+        cited = [i for i in text.split() if i.startswith("sha256:") and i != "sha256:rules"]
+        assert cited and all(store.get(i) is not None for i in cited)  # 0 evidence_id bịa
+    finally:
+        store.close()
+    assert [r.label for r in load_run(run_dir).rows] == [r.label for r in loaded.rows]  # không đổi nhãn
+    out = CliRunner().invoke(app, ["report", RUN, "--runs", str(tmp_path), "--format", "repro"])
+    assert out.exit_code == 0 and out.output.rstrip("\n") == text.rstrip("\n")
+
+
+def test_repro_quotes_untrusted_values_and_skips_non_violations(tmp_path: Path) -> None:
+    run_dir = build_run(tmp_path)
+    text = to_repro(load_run(run_dir), run_dir)
+    assert "R-2" not in text and "COMPLIANT" not in text
+    assert all(not line or line.startswith(("#", "rfcv trace ")) for line in text.splitlines())
+    assert not any(ord(ch) < 0x20 and ch != "\n" for ch in text)
 
 
 def test_status_reports_progress_and_token_cost_without_inventing_usd(tmp_path: Path) -> None:
