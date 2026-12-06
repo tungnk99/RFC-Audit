@@ -29,7 +29,7 @@
 
 ## 1. Mục tiêu và ràng buộc
 
-**Mục tiêu.** T3 là bằng chứng mạnh nhất và quyết định nhãn của yêu cầu loại A, B, C (quy tắc R1, R2). Tài liệu này thiết kế cách tạo ra T3 sao cho đúng, phân biệt được bản lỗi và bản đúng, tái lập được, và an toàn. Mọi tri thức riêng của giao thức nằm trong adapter dưới dạng dữ liệu khai báo.
+**Mục tiêu.** T3 là bằng chứng mạnh nhất và quyết định nhãn của yêu cầu loại A, B, C (quy tắc V2, V5). Tài liệu này thiết kế cách tạo ra T3 sao cho đúng, phân biệt được bản lỗi và bản đúng, tái lập được, và an toàn. Mọi tri thức riêng của giao thức nằm trong adapter dưới dạng dữ liệu khai báo.
 
 | Mã | Ràng buộc | Nguồn |
 | --- | --- | --- |
@@ -201,7 +201,7 @@ Biến thể được định nghĩa theo lớp. Giá trị của mỗi biến t
 - Biến thể "vừa vượt ngưỡng" tìm ra sai lệch mà biến thể "lớn nhất" bỏ sót.
 - Biến thể "đúng ngưỡng" phát hiện được mẫu kiểm thử viết sai.
 
-| Lớp | Biến thể | Giá trị và kỳ vọng | Bắt buộc cho R2 |
+| Lớp | Biến thể | Giá trị và kỳ vọng | Bắt buộc cho V5 |
 | --- | --- | --- | --- |
 | `length_bound` | `at_limit` (đối chứng) | = ngưỡng; kỳ vọng được chấp nhận | Có |
 | `length_bound` | `just_above_limit` | = ngưỡng + 1; kỳ vọng phản ứng của yêu cầu | Có |
@@ -299,7 +299,7 @@ Bản ghi này đủ để chạy lại đúng ca, với cùng image, cùng côn
 
 | Tình huống | Xử lý |
 | --- | --- |
-| Ca FAIL | Chạy lại thêm 2 lần. Ba lần cùng FAIL thì `stable = true`. Kết quả khác nhau thì `stable = false`, và R0 đưa yêu cầu sang NEEDS\_REVIEW |
+| Ca FAIL | Chạy lại thêm 2 lần. Ba lần cùng FAIL thì `stable = true`. Kết quả khác nhau thì `stable = false`, và V0 đưa yêu cầu sang NEEDS\_REVIEW |
 | Ca PASS | Không chạy lại trong lúc điều tra. Adapter checker đã kiểm tính ổn định của mẫu (chạy 3 lần) |
 | Ca sanity hỏng | Cả lô là ERROR; Test driver thử dựng lại môi trường một lần; vẫn hỏng thì báo người kiểm chứng |
 | Hết thời gian | ERROR. Riêng trường hợp đã gửi dữ liệu kích hoạt mà SUT không phản hồi và không đóng kết nối, đây là một quan sát (`alert = none`, `closed = false`), không phải ERROR |
@@ -354,9 +354,9 @@ Trạng thái (2026-10-22, BL-83): cả năm giao thức đã có gói khai báo
 | --- | --- |
 | Adapter checker | Mẫu `tls13.record.length_overflow`: sanity PASS; ổn định; FAIL trên bản lỗi `c18833f52^`, PASS trên bản sửa (biến thể ciphertext). Đạt |
 | Ghép với TLS13-0042 (§5.2) | Các biến thể hợp lệ: `at_limit_ciphertext`, `just_above_limit_ciphertext`, `max_allowed_by_encoding_ciphertext` |
-| Chạy trên bản lỗi | just\_above, max: FAIL ổn định (không có cảnh báo) → R1: VIOLATION |
-| Chạy trên bản sửa, bản head | Cả ba biến thể PASS → R2: COMPLIANT (nếu T1 không bác bỏ) |
-| Ghép với yêu cầu §5.1 (bản ghi chưa mã hoá) | Biến thể `just_above_limit_plaintext` hợp lệ; chạy trên bản head: FAIL (wolfSSL trả server\_hello) → R1: VIOLATION, ứng viên cần xác nhận |
+| Chạy trên bản lỗi | just\_above, max: FAIL ổn định (không có cảnh báo) → V2: VIOLATION |
+| Chạy trên bản sửa, bản head | Cả ba biến thể PASS → V5: COMPLIANT (nếu T1 không bác bỏ) |
+| Ghép với yêu cầu §5.1 (bản ghi chưa mã hoá) | Biến thể `just_above_limit_plaintext` hợp lệ; chạy trên bản head: FAIL (wolfSSL trả server\_hello) → V2: VIOLATION, ứng viên cần xác nhận |
 
 *Bảng 11. Ví dụ chạy trọn phần T3.*
 
@@ -380,14 +380,14 @@ Trạng thái (2026-10-22, BL-83): cả năm giao thức đã có gói khai báo
 | Lỗi môi trường bị hiểu là vi phạm | Ca sanity, phân biệt FAIL với ERROR, điều kiện `reached_trigger` |
 | Không có mẫu cho nhiều yêu cầu | Báo cáo độ phủ trước khi chạy; yêu cầu không có mẫu là UNVERIFIABLE, được báo cáo như một kết quả |
 | QUIC và SSH tốn công viết mẫu | Giữ số yêu cầu như ĐX (khoảng 20 và 10–15); đo số giờ công làm dữ liệu cho mục tiêu 2 |
-| Kết quả khác nhau giữa các lần chạy | Chạy lại ca FAIL; R0; image cố định theo digest |
+| Kết quả khác nhau giữa các lần chạy | Chạy lại ca FAIL; V0; image cố định theo digest |
 
 *Bảng 13. Rủi ro.*
 
 > [!WARNING]
 > **Điểm cần thầy xác nhận.**
 >
-> 1. Bổ sung biến thể đối chứng `at_limit` vào danh sách biến thể bắt buộc của R2.
+> 1. Bổ sung biến thể đối chứng `at_limit` vào danh sách biến thể bắt buộc của V5.
 > 2. Dùng commit lỗi lịch sử để kiểm định adapter, đồng thời tách chúng khỏi tập đánh giá chính.
 > 3. SSH dùng mẫu DSL tự viết vì chưa có bộ kiểm thử tuân thủ phù hợp; QUIC Interop Runner chủ yếu dùng để dựng SUT.
 

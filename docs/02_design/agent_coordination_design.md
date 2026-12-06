@@ -38,7 +38,7 @@ Không agent nào được kết luận nhãn. Bản đề xuất mô tả việ
 | Mã | Ràng buộc | Nguồn |
 | --- | --- | --- |
 | K1 | **Tự chủ trong vai trò:** agent tự chọn công cụ, thứ tự và số bước trong phạm vi hồ sơ vai trò; không bị ép theo một kịch bản cứng | ĐX 2.4: Planner "tự lập kế hoạch điều tra" |
-| K2 | **Không tự kết luận:** nhãn chỉ do Verdict engine gán theo R0–R7 | BR3, rủi ro F1 |
+| K2 | **Không tự kết luận:** nhãn chỉ do Verdict engine gán theo V0–V9 | BR3, rủi ro F1 |
 | K3 | **Phối hợp qua hub:** agent không gọi nhau; mọi giao việc là một `PlanAction` đi qua Execution loop | ĐX 2.4, IsolateGPT |
 | K4 | **Không có chuỗi tự do từ vùng cách ly tới agent đặc quyền** | Bảng 8 (nhãn tin cậy), rủi ro A1 |
 | K5 | **Có giới hạn:** ngân sách theo vai trò và theo yêu cầu; phát hiện lặp | Rủi ro A6 |
@@ -180,7 +180,7 @@ Câu hỏi "mã có phép kiểm tra không" thường chưa đủ. Ví dụ ở
 - `observed` thuộc từ vựng adapter, hoặc là số.
 - `lines` nằm trong tập dòng đã hiển thị cho agent.
 
-Một T1 được coi là **bác bỏ** yêu cầu khi `finding = ABSENT` hoặc có khía cạnh `MISMATCH`. Đây là cách hiểu cụ thể của "T1 bác bỏ" trong quy tắc R2, R3.
+Một T1 được coi là **bác bỏ** yêu cầu khi `finding = ABSENT` hoặc có khía cạnh `MISMATCH`. Đây là cách hiểu cụ thể của "T1 bác bỏ" trong quy tắc V5, V7.
 
 ### 7.2. Harness: đối chiếu tất định
 
@@ -189,7 +189,7 @@ Một T1 được coi là **bác bỏ** yêu cầu khi `finding = ABSENT` hoặc
 | Vị trí mã ↔ kho mã tại commit | Schema gate | T1 chỉ được ghi khi tệp, dòng, ký hiệu, đường gọi hàm có thật |
 | Hành vi khai báo của mẫu kiểm thử ↔ hành vi mong đợi của yêu cầu | Tool gateway, Verdict engine | T3 chỉ hợp lệ khi khớp; biến thể bắt buộc của adapter phải đủ |
 | Phản ứng quan sát trong T3 ↔ `REACTION.observed` trong T1 | Verdict engine | Hai nguồn độc lập nói cùng một điều thì kết luận vững hơn. Nếu khác nhau thì đánh dấu mâu thuẫn |
-| T1 ↔ T3 theo R0–R7 | Verdict engine | Nhãn tạm, hoặc danh sách bằng chứng còn thiếu |
+| T1 ↔ T3 theo V0–V9 | Verdict engine | Nhãn tạm, hoặc danh sách bằng chứng còn thiếu |
 
 *Bảng 7. Đối chiếu tất định. Không phụ thuộc LLM; cùng bằng chứng cho cùng kết quả.*
 
@@ -211,7 +211,7 @@ Verifier là agent đặc quyền nên không đọc mã. Nó đối chiếu cá
 - Verdict engine báo có mâu thuẫn.
 - Yêu cầu sắp được kết luận COMPLIANT. Đây là kết luận dễ sai nhất (F1), nên luôn được phản biện một lần trước khi dừng.
 
-Không gọi Verifier khi R1 đã áp dụng (có T3 FAIL hợp lệ), vì phản biện không thay đổi được kết luận VIOLATION.
+Không gọi Verifier khi V2 đã áp dụng (có T3 FAIL hợp lệ), vì phản biện không thay đổi được kết luận VIOLATION.
 
 ## 8. Đánh giá và quyết định dừng
 
@@ -229,8 +229,8 @@ Sau mỗi vòng, Verdict engine trả về một **báo cáo độ đủ**. Đâ
 ```
 {
   "requirement_id": "TLS13-0042", "round": 1,
-  "provisional": {"label": "VIOLATION", "rule": "R1"},   // hoặc null
-  "decisive": true,                     // một trong R0–R6 đã áp dụng
+  "provisional": {"label": "VIOLATION", "rule": "V2"},   // hoặc null
+  "decisive": true,                     // một trong V0–V8 đã áp dụng
   "missing": [],                        // ví dụ {"need":"T3","variant":"max_allowed_by_encoding"}
   "conflicts": [],                      // ví dụ {"kind":"T1_vs_T3","evidence":["ev-31","ev-35"],"aspect":"REACTION"}
   "feasible": {"T3": true, "T2": true}  // adapter có mẫu/truy vấn phù hợp không
@@ -254,7 +254,7 @@ Planner tự lập kế hoạch (K1), nhưng lời nhắc của nó kèm một *
 | A | `SELECT_TESTS` + `LOCATE` (CONDITION, THRESHOLD) | Thiếu biến thể → `SELECT_TESTS`; mâu thuẫn → `CRITIQUE` → `RECHECK` |
 | B | `SELECT_TESTS` + `LOCATE` (CONDITION, THRESHOLD, REACTION) | Nhãn tạm COMPLIANT → `CRITIQUE`; `MISSING_PATH` → `TRACE_PATHS` |
 | C | `SELECT_TESTS` (chuỗi thông điệp) + `LOCATE` (ORDER\_STATE, REACTION) | Như loại B |
-| D | `LOCATE` (EFFECT) + `STATIC_QUERY` | `TRACE_PATHS` để có đủ đường cho R4 hoặc R5; `CRITIQUE` trước khi dừng |
+| D | `LOCATE` (EFFECT) + `STATIC_QUERY` | `TRACE_PATHS` để có đủ đường cho V8; `CRITIQUE` trước khi dừng |
 
 *Bảng 10. Sổ tay điều tra. Nếu bản đồ thành phần chưa phủ thành phần liên quan, vòng 1 thêm `MAP_COMPONENTS`.*
 
@@ -316,10 +316,10 @@ Vòng 1  Planner  → dispatch [LOCATE(CONDITION,THRESHOLD,REACTION), SELECT_TES
         Schema gate  → T1 ev-31
         Test        → TestSelection: record_length × {just_above_limit, max_allowed_by_encoding}
         Test driver → T3 ev-35, ev-36: FAIL (nhận alert decode_error, mong đợi record_overflow)
-        Verdict     → provisional VIOLATION (R1), decisive, missing [], conflicts []
+        Verdict     → provisional VIOLATION (V2), decisive, missing [], conflicts []
                       T1.REACTION.observed = T3.observed → hai nguồn khớp nhau
-Vòng 2  Planner  → stop   rationale DECISIVE_VIOLATION   (không cần CRITIQUE vì R1)
-        Verdict     → VIOLATION (R1); Report viết giải thích trích ev-31, ev-35, ev-36
+Vòng 2  Planner  → stop   rationale DECISIVE_VIOLATION   (không cần CRITIQUE vì V2)
+        Verdict     → VIOLATION (V2); Report viết giải thích trích ev-31, ev-35, ev-36
 ```
 
 ### 12.2. Loại D: xoá bí mật cũ trong lịch trình khoá
@@ -335,7 +335,7 @@ Vòng 2  Planner  → [CRITIQUE]
         Verifier    → MISSING_PATH: T2 thấy 2 đường, T1 mới phủ 1; đề xuất TRACE_PATHS
 Vòng 3  Planner  → [TRACE_PATHS(target = hàm dẫn xuất khoá)]
         Code Reader → đường thứ hai (nhánh lỗi) return trước khi gọi ForceZero → EFFECT MISMATCH
-        Verdict     → VIOLATION (R5: T2 chỉ ra đường không qua phép xoá, T1 xác nhận vị trí)
+        Verdict     → VIOLATION (V8: T2 chỉ ra đường không qua phép xoá, T1 xác nhận vị trí)
 ```
 
 Ví dụ 12.2 cho thấy giá trị của phối hợp. Không agent nào tự thấy được lỗi: Locator thấy có hai đường, Verifier nhận ra mới phủ một đường, và Code Reader được giao đúng việc để xác nhận đường còn lại. (Tên hàm và số đường là minh hoạ.)
@@ -360,14 +360,14 @@ Ví dụ 12.2 cho thấy giá trị của phối hợp. Không agent nào tự t
 | Code Reader "tìm cho ra" vị trí để khớp yêu cầu | Không biết T3 hay nhãn tạm; phải dẫn dòng đã đọc; với loại A–C, T3 quyết định nhãn |
 | Verifier nêu vấn đề không có thật | Chỉ làm Planner giao thêm việc; không đổi được nhãn |
 | Chỉ thị độc hại trong mã ảnh hưởng tới phối hợp | Chỉ giá trị miền hữu hạn hoặc đã đối chiếu mới rời vùng cách ly; `rationale_code` và các tham số nhiệm vụ đều có miền hữu hạn |
-| Kết quả thay đổi theo lần chạy | Nhiệt độ 0; hash lời nhắc; chạy lại để đo độ ổn định (R0 cho T3) |
+| Kết quả thay đổi theo lần chạy | Nhiệt độ 0; hash lời nhắc; chạy lại để đo độ ổn định (V0 cho T3) |
 
 *Bảng 14. Rủi ro của cơ chế phối hợp.*
 
 > [!WARNING]
 > **Điểm cần thầy xác nhận.**
 >
-> 1. Chi tiết hoá trường `finding` của `LocationClaim@1` thành danh sách khía cạnh (Bảng 6), và định nghĩa "T1 bác bỏ" = ABSENT hoặc có khía cạnh MISMATCH. Đây là làm rõ, không thêm thành phần, nhưng ảnh hưởng tới cách áp R2, R3.
+> 1. Chi tiết hoá trường `finding` của `LocationClaim@1` thành danh sách khía cạnh (Bảng 6), và định nghĩa "T1 bác bỏ" = ABSENT hoặc có khía cạnh MISMATCH. Đây là làm rõ, không thêm thành phần, nhưng ảnh hưởng tới cách áp V5, V7.
 > 2. Luôn chạy Verifier một lần trước khi kết luận COMPLIANT.
 > 3. Planner có sổ tay điều tra theo loại (Bảng 10) làm gợi ý, thay vì để Planner tự do hoàn toàn.
 
