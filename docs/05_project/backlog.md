@@ -101,7 +101,7 @@ quyết định số đo của mọi lần chạy sau.
 | BL-31 | Lệnh `rfcv report --format html\|json\|sarif` (Jinja2, nối [sarif.py](../../backend/src/rfcv/ui/sarif.py)) với bản tổng hợp độ phủ: số yêu cầu theo nhãn và assurance, tách MUST, SHOULD, MAY, loại D, UNVERIFIABLE theo lý do | YD-31, YD-42 | BL-30 | L | G2 | Báo cáo sinh ra có đủ các phần; SARIF hợp lệ theo schema; tổng các nhóm bằng tổng số yêu cầu | Xong |
 | BL-33 | Lệnh `rfcv specs`: duyệt RBS bất đồng và mẫu 10% | YD-03, RA-4 | BL-23 | M | G2 | Người duyệt chấp nhận, sửa hoặc loại được; công người đo được | Chưa làm |
 | BL-32 | Lệnh `rfcv review`: bảng duyệt NEEDS\_REVIEW (quy tắc gây nhãn, bằng chứng đặt cạnh nhau, nhân chứng, mã dạng văn bản không tin cậy), bản ghi Review riêng | YD-41 | BL-31 | M | DNS | 100% mục NEEDS\_REVIEW có đủ các phần; nhãn máy không bị sửa | Chưa làm |
-| BL-34 | Lệnh `rfcv status`: tiến độ theo trạng thái và chi phí đã dùng | YD-60 | BL-04 | S | DNS | Hiển thị tiến độ và token, USD của một lần chạy | Đang làm |
+| BL-34 | Lệnh `rfcv status`: tiến độ theo trạng thái và chi phí đã dùng | YD-60 | BL-04 | S | DNS | Hiển thị tiến độ và token, USD của một lần chạy. Đã có: token và `--prices` cho USD (`uv run pytest tests/test_report.py` → 16 passed); còn thiếu: tách token vào/ra, giá theo mô hình (BL-76) | Đang làm |
 | BL-35 | Kịch bản tái lập một lệnh cho mỗi VIOLATION; người ngoài chạy lại mẫu 20 bản ghi T3 (E2) | YD-40 | BL-31 | M | G3 | ≥ 90% mẫu tái lập được (ĐX) | Chưa làm |
 
 ## EP-6. Vòng đời phát triển (tầng 3 theo Bảng 26)
