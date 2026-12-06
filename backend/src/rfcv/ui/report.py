@@ -12,7 +12,7 @@ import shlex
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from jinja2 import Environment
 
@@ -275,10 +275,43 @@ def resolve_run(run: str, runs_dir: Path) -> Path:
     raise FileNotFoundError(f"không thấy lần chạy '{run}' (đã thử {run} và {runs_dir / run})")
 
 
-def progress(run_dir: Path) -> dict[str, Any]:
+def load_prices(path: Path) -> dict[str, float]:
+    """Đọc bảng giá do người dùng cung cấp (không tải từ mạng, không có giá mặc định).
+
+    Dạng tệp YAML: `usd_per_million_tokens: {default: <số>, <vai trò>: <số>}`; nhật ký không tách token vào và ra
+    nên mỗi giá là giá gộp trên một triệu token. Lỗi định dạng hoặc giá âm thì ném `ValueError`."""
+    import yaml
+
+    try:
+        raw = yaml.safe_load(path.read_text(encoding="utf-8"))
+    except yaml.YAMLError as exc:
+        raise ValueError(f"bảng giá '{path}' không phải YAML hợp lệ") from exc
+    table: Any = cast("dict[str, Any]", raw).get("usd_per_million_tokens") if isinstance(raw, dict) else None
+    if not isinstance(table, dict) or not table:
+        raise ValueError(f"bảng giá '{path}' cần mục `usd_per_million_tokens` dạng {{default|<vai trò>: số}}")
+    prices: dict[str, float] = {}
+    for role, price in cast("dict[Any, Any]", table).items():
+        if isinstance(price, bool) or not isinstance(price, (int, float)) or price < 0:
+            raise ValueError(f"giá của '{role}' trong '{path}' phải là số không âm")
+        prices[str(role)] = float(price)
+    return prices
+
+
+def _usd(by_role: dict[str, int], prices: dict[str, float]) -> dict[str, Any]:
+    cost: dict[str, float] = {}
+    for role, tokens in by_role.items():
+        rate = prices.get(role, prices.get("default"))
+        if rate is None:
+            raise ValueError(f"bảng giá thiếu giá cho vai trò '{role}' và không có `default`")
+        cost[role] = round(tokens * rate / 1_000_000, 6)
+    return {"total": round(sum(cost.values()), 6), "by_role": cost}
+
+
+def progress(run_dir: Path, prices: dict[str, float] | None = None) -> dict[str, Any]:
     """Tiến độ và chi phí từ nhật ký: yêu cầu đã có kết luận so với đã bắt đầu, token và lời gọi công cụ theo vai trò, thời gian.
 
-    Chi phí chỉ tính bằng token: quy ra USD cần bảng giá theo thời điểm chạy (BL-76), mà nhật ký không tách token vào và ra."""
+    Chi phí luôn có token; USD chỉ tính khi người dùng đưa bảng giá (`prices`), nếu không thì `usd` là `None` (BL-76):
+    nhật ký không tách token vào và ra nên đây là giá gộp."""
     started: list[str] = []
     decided: dict[str, str] = {}
     tokens: Counter[str] = Counter()
@@ -303,7 +336,7 @@ def progress(run_dir: Path) -> dict[str, Any]:
         "tokens": {"total": sum(tokens.values()), "by_role": dict(tokens)},
         "tool_calls": {"total": sum(calls.values()), "by_role": dict(calls)},
         "seconds": round((last - first) / 1e9, 1) if first else 0.0,
-        "usd": None,
+        "usd": _usd(dict(tokens), prices) if prices is not None else None,
     }
 
 

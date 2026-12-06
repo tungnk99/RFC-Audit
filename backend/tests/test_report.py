@@ -230,6 +230,35 @@ def test_status_reports_progress_and_token_cost_without_inventing_usd(tmp_path: 
     assert f"{len(REQS)}/{len(REQS) + 1} đã có kết luận" in text and "USD: chưa tính" in text
 
 
+def _status_with_prices(tmp_path: Path, prices_yaml: str) -> Any:
+    from typer.testing import CliRunner
+
+    from rfcv.ui.cli import app
+
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    run_dir = build_run(tmp_path)
+    trace = TraceLog(run_dir / "trace.db")
+    trace.append(RUN, "role_run", {"role": "planner", "tokens": 700, "tool_calls": 0}, requirement_id="R-1")
+    trace.append(RUN, "role_run", {"role": "code_reader", "tokens": 300, "tool_calls": 9}, requirement_id="R-1")
+    prices = tmp_path / "prices.yaml"
+    prices.write_text(prices_yaml, encoding="utf-8")
+    return CliRunner().invoke(app, ["status", RUN, "--runs", str(tmp_path), "--prices", str(prices), "--json"])
+
+
+def test_status_with_prices_computes_usd_from_the_given_table(tmp_path: Path) -> None:
+    out = _status_with_prices(tmp_path, "usd_per_million_tokens:\n  default: 2\n  planner: 10\n")
+    assert out.exit_code == 0
+    usd = json.loads(out.output)["usd"]
+    assert usd == {"total": 0.0076, "by_role": {"planner": 0.007, "code_reader": 0.0006}}  # 700*10/1e6 + 300*2/1e6
+
+
+def test_status_with_prices_rejects_a_table_that_misses_a_role_or_has_bad_values(tmp_path: Path) -> None:
+    missing = _status_with_prices(tmp_path / "a", "usd_per_million_tokens:\n  planner: 10\n")
+    assert missing.exit_code == 2 and "code_reader" in missing.output
+    negative = _status_with_prices(tmp_path / "b", "usd_per_million_tokens:\n  default: -1\n")
+    assert negative.exit_code == 2 and "không âm" in negative.output
+
+
 def test_every_decided_verdict_reports_rfc_version_and_hashes_and_never_claims_errata(tmp_path: Path) -> None:
     report = load_run(build_run(tmp_path))
     decided = [r for r in report.rows if r.label != IN_PROGRESS]

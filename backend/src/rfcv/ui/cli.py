@@ -507,13 +507,16 @@ def status(
     run_id: str,
     runs: Annotated[Path, typer.Option("--runs", help="Thư mục chứa các lần chạy")] = Path("runs"),
     as_json: Annotated[bool, typer.Option("--json", help="In JSON")] = False,
+    prices: Annotated[
+        Path | None, typer.Option("--prices", help="Bảng giá YAML do bạn cung cấp (không tải từ mạng) để tính USD")
+    ] = None,
 ) -> None:
-    """Tiến độ theo trạng thái và chi phí đã dùng (token; USD cần bảng giá, xem BL-76)."""
-    from rfcv.ui.report import progress, resolve_run
+    """Tiến độ theo trạng thái và chi phí đã dùng (token; USD khi có `--prices`, xem BL-76)."""
+    from rfcv.ui.report import load_prices, progress, resolve_run
 
     try:
-        data = progress(resolve_run(run_id, runs))
-    except FileNotFoundError as exc:
+        data = progress(resolve_run(run_id, runs), load_prices(prices) if prices else None)
+    except (FileNotFoundError, ValueError) as exc:
         typer.echo(f"LỖI: {exc}", err=True)
         raise typer.Exit(2) from exc
     if as_json:
@@ -523,9 +526,8 @@ def status(
     typer.echo(f"Yêu cầu: {req['decided']}/{req['started']} đã có kết luận, {req['in_progress']} đang chạy")
     typer.echo("Theo nhãn: " + (", ".join(f"{k} {v}" for k, v in sorted(data["by_label"].items())) or "chưa có"))
     typer.echo(f"Token: {tok['total']:,} (" + ", ".join(f"{k} {v:,}" for k, v in sorted(tok["by_role"].items())) + ")")
-    typer.echo(
-        f"Lời gọi công cụ: {data['tool_calls']['total']} | thời gian: {data['seconds']}s | USD: chưa tính (cần bảng giá)"
-    )
+    usd = f"{data['usd']['total']:.4f}" if data["usd"] else "chưa tính (cần --prices)"
+    typer.echo(f"Lời gọi công cụ: {data['tool_calls']['total']} | thời gian: {data['seconds']}s | USD: {usd}")
 
 
 @app.command()
