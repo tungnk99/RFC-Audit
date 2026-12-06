@@ -13,10 +13,10 @@
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
-- #7 → nhánh claude/project-thread-nkbqt1 (PR sẽ có link ngay sau khi mở)
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
+- #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
 
 ## Lỗi lặp / cần người xem
 - Nghi vấn ban đầu (cần xác minh): `tests/test_naming` đỏ trên `dev` vì file hình mồ côi trong docs. Nếu đúng thì CI đỏ, mọi PR sẽ bị chặn bởi branch protection → đây là việc số 1.
