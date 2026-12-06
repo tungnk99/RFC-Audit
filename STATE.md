@@ -25,10 +25,10 @@
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
-- #20 → nhánh claude/bl34-prices (PR sắp mở)
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
+- #20 PR #32 — pytest 909 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: chưa tách token vào/ra, giá theo mô hình (BL-34/BL-76 vẫn Đang làm)
 - #13 PR #19 — pytest 907 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: chỉ đối chiếu tên quy tắc R→V, chưa rà các mệnh đề khác
 - #12 PR #18 — pytest 907 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: chạy lại E2 bởi người ngoài, chưa có lệnh chạy lại SUT thật (BL-35 vẫn Chưa làm)
 - #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
