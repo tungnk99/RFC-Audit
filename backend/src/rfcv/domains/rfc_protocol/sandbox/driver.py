@@ -20,7 +20,7 @@ from typing import Any
 from rfcv.common.hashing import content_hash
 from rfcv.core.trace import TraceLog
 from rfcv.domains.rfc_protocol.payloads import Outcome, Producer, T3Payload, Tier, Witness, WitnessRun
-from rfcv.domains.rfc_protocol.sandbox.backend import Backend, EventTrace, SutLauncher
+from rfcv.domains.rfc_protocol.sandbox.backend import Backend, EventTrace, SutLauncher, ValidationResult
 from rfcv.domains.rfc_protocol.sandbox.dsl import DslSpec
 from rfcv.domains.rfc_protocol.sandbox.witness_cache import WitnessCache, cache_key
 from rfcv.domains.rfc_protocol.schemas import ScenarioProposal
@@ -102,6 +102,10 @@ class TestDriver:
         """Đặc tả DSL của backend nếu backend khai báo; Test Agent dùng để biết thao tác và tham số hợp lệ."""
         spec = getattr(self._backend, "dsl", None)
         return spec if isinstance(spec, DslSpec) else None
+
+    def validate_scenario(self, scenario: ScenarioProposal) -> ValidationResult:
+        """Kiểm tĩnh kịch bản với DSL của backend (không chạy gì); công cụ `tester.validate_scenario` dùng."""
+        return self._backend.validate(scenario)
 
     async def run_requirement(
         self,
