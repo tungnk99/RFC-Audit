@@ -15,4 +15,4 @@ Báo cáo cuối mỗi lượt (kể cả lượt không có việc): bình lu�
 
 Thông báo: sau bình luận Digest, chạy `.github/agent-loop/notify.sh "<Đã xong ... | Tiếp theo ...>"` (một tin, dưới 400 ký tự, tiếng Việt, không chứa chi tiết lỗ hổng chưa vá, không in token). Script tự bỏ qua nếu chưa cấu hình Telegram.
 
-Kênh thông báo ưu tiên (tạm thời): Slack, kênh `<TÊN_KÊNH_SLACK>` (điền khi người cung cấp). Gửi cùng bản tóm tắt "Đã xong | Tiếp theo" bằng connector Slack trước; nếu connector không dùng được thì rơi về `notify.sh` (Telegram, tính sau), và luôn có bình luận Digest. Không đưa chi tiết lỗ hổng chưa vá vào tin Slack.
+Kênh thông báo ưu tiên (tạm thời): Slack, gửi tin nhắn riêng (DM) cho chủ repo Ky Tung. Gửi cùng bản tóm tắt "Đã xong | Tiếp theo" bằng connector Slack trước; nếu connector không dùng được thì rơi về `notify.sh` (Telegram, tính sau), và luôn có bình luận Digest. Không đưa chi tiết lỗ hổng chưa vá vào tin Slack.
