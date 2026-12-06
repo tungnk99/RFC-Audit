@@ -92,7 +92,7 @@ name = "Lõi không biết miền, backend, eval hay framework agent cụ thể"
 type = "forbidden"
 source_modules = [
     "rfcv.core", "rfcv.gates", "rfcv.evidence", "rfcv.agents", "rfcv.adapters",
-    "rfcv.spi", "rfcv.plugins", "rfcv.manifest", "rfcv.common",
+    "rfcv.spi", "rfcv.plugins", "rfcv.manifest", "rfcv.common", "rfcv.triage",
 ]
 forbidden_modules = ["rfcv.domains", "rfcv.backends", "rfcv.eval", "rfcv.runtime", "agents"]
 allow_indirect_imports = true
@@ -135,6 +135,6 @@ allow_indirect_imports = true
 [[tool.importlinter.contracts]]
 name = "Verdict engine và bộ quy tắc là hàm thuần: không LLM, không I/O lưu trữ"
 type = "forbidden"
-source_modules = ["rfcv.evidence.verdict_engine", "rfcv.domains.rfc_protocol.rules", "rfcv.core.advisor"]
+source_modules = ["rfcv.evidence.verdict_engine", "rfcv.domains.rfc_protocol.rules", "rfcv.core.advisor", "rfcv.triage"]
 forbidden_modules = ["pydantic_ai", "rfcv.core.llm_gateway", "rfcv.evidence.store", "sqlite3", "subprocess"]
 allow_indirect_imports = true
