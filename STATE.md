@@ -10,7 +10,6 @@
 
 ## Chờ duyệt (planner đề xuất, bạn gắn `approved` mới chạy)
 <!-- dạng: - #<issue> [gen N] <mục tiêu> — rủi ro: thấp|vừa|cao — cha: #<issue hoặc BL-nn> -->
-- #12 [gen 1] BL-35: sinh kịch bản tái lập một lệnh cho mỗi VIOLATION (chỉ sinh nội dung, offline) — rủi ro: thấp–vừa — cha: BL-35
 - #13 [gen 1] BL-93: rà soát tài liệu thiết kế cho khớp mã (chỉ sửa docs) — rủi ro: thấp — cha: BL-93
 
 ## Đang làm
@@ -18,6 +17,7 @@
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
+- #12 PR #18 — pytest 907 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: chạy lại E2 bởi người ngoài, chưa có lệnh chạy lại SUT thật (BL-35 vẫn Chưa làm)
 - #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
 - #11 PR #16 — pytest 905 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: errata mới ghi UNCHECKED; RFC 8446/9846 chờ BL-25
 

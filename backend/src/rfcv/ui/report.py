@@ -7,6 +7,8 @@ Output gate. Báo cáo không bao giờ sửa nhãn. Nội dung do LLM viết (g
 from __future__ import annotations
 
 import json
+import re
+import shlex
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -84,6 +86,15 @@ def _spec_source(verdict: dict[str, Any] | None) -> SpecSource:
 
 
 @dataclass(frozen=True)
+class ReproCase:
+    """Một ca T3 FAIL trong kho bằng chứng; chỉ chép lại dữ liệu đã ghi, không suy diễn."""
+
+    evidence_id: str
+    variant: str
+    seed: int | None
+
+
+@dataclass(frozen=True)
 class RequirementRow:
     requirement_id: str
     spec_ref: str
@@ -99,6 +110,7 @@ class RequirementRow:
     explanation: str | None = None
     cited_evidence_ids: tuple[str, ...] = ()
     failed_cases: int = 0  # số T3 FAIL (kiểm thử cho thấy SUT sai)
+    repro_cases: tuple[ReproCase, ...] = ()  # T3 FAIL có thật trong kho: nguồn của kịch bản tái lập (BL-35)
     spec: SpecSource = field(default_factory=SpecSource)
 
 
@@ -176,6 +188,7 @@ def _row(
     evidence: list[Evidence],
 ) -> RequirementRow:
     basis = tuple(str(i) for i in verdict["evidence_ids"]) if verdict else ()
+    failed = [e for e in evidence if str(e.tier) == "T3" and str(getattr(e.payload, "outcome", "")) == "FAIL"]
     return RequirementRow(
         requirement_id=rid,
         spec_ref=str(start.get("spec_ref", "")),
@@ -191,8 +204,10 @@ def _row(
         location=_location(evidence, basis),
         explanation=str(explanation["text"]) if explanation else None,
         cited_evidence_ids=tuple(explanation.get("cited_evidence_ids", ())) if explanation else (),
-        failed_cases=sum(
-            1 for e in evidence if str(e.tier) == "T3" and str(getattr(e.payload, "outcome", "")) == "FAIL"
+        failed_cases=len(failed),
+        repro_cases=tuple(
+            ReproCase(e.evidence_id, str(getattr(e.payload, "variant", "")), getattr(e.payload, "seed", None))
+            for e in failed
         ),
     )
 
@@ -358,6 +373,43 @@ def to_sarif(report: RunReport) -> dict[str, Any]:
         "rfcv_version": __version__,
     }
     return sarif
+
+
+# ---- kịch bản tái lập (BL-35) ---------------------------------------------------------------------------------------
+
+
+def _one_line(text: str) -> str:
+    """Dữ liệu từ bằng chứng là không tin cậy: một dòng, không ký tự điều khiển, để không phá cấu trúc kịch bản."""
+    return re.sub(r"[^\x20-\x7e]", "?", text)[:200]
+
+
+def to_repro(report: RunReport, run_dir: Path) -> str:
+    """Kịch bản tái lập một lệnh cho mỗi VIOLATION: lệnh `rfcv trace` xem lại đúng yêu cầu đó, kèm `evidence_id` có thật.
+
+    Chỉ sinh văn bản (không chạy SUT, không gọi LLM) và không đổi nhãn. Lệnh chỉ đọc nhật ký đã ghi;
+    mọi giá trị chèn vào lệnh đi qua `shlex.quote`.
+    """
+    blocks: list[str] = []
+    for r in report.rows:
+        if r.label != "VIOLATION":
+            continue
+        if r.repro_cases:
+            ids = [c.evidence_id for c in r.repro_cases]
+            cases = [f"# ca FAIL: {c.evidence_id} variant={_one_line(c.variant)} seed={c.seed}" for c in r.repro_cases]
+        else:
+            ids = list(r.evidence_ids)
+            cases = [f"# căn cứ của nhãn: {i}" for i in ids] or ["# chưa có ca T3 FAIL trong kho"]
+        blocks.append(
+            "\n".join(
+                [
+                    f"# {_one_line(r.requirement_id)} | {_one_line(r.spec_ref)} | {_one_line(r.modal)} | quy tắc {_one_line(r.rule)}",
+                    *cases,
+                    f"rfcv trace {shlex.quote(str(run_dir))} --requirement {shlex.quote(r.requirement_id)}",
+                ]
+            )
+        )
+    head = f"# rfcv repro | lần chạy {_one_line(report.run_id)} | {len(blocks)} VIOLATION | chỉ đọc nhật ký, không chạy SUT"
+    return "\n\n".join([head, *blocks]) + "\n"
 
 
 # ---- HTML -----------------------------------------------------------------------------------------------------------

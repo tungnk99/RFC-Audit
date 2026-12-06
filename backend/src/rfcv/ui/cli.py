@@ -545,26 +545,28 @@ def review(run_id: str) -> None:
 @app.command()
 def report(
     run_id: str,
-    format: Annotated[str, typer.Option("--format", help="html | json | sarif")] = "html",
+    format: Annotated[str, typer.Option("--format", help="html | json | sarif | repro")] = "html",
     runs: Annotated[Path, typer.Option("--runs", help="Thư mục chứa các lần chạy")] = Path("runs"),
     out: Annotated[Path | None, typer.Option("--out", help="Ghi ra tệp thay vì in ra màn hình")] = None,
 ) -> None:
-    """Sinh báo cáo của một lần chạy từ nhật ký và kho bằng chứng: HTML, JSON hoặc SARIF. Nhãn không bao giờ bị sửa."""
-    from rfcv.ui.report import load_run, resolve_run, to_html, to_json, to_sarif
+    """Sinh báo cáo của một lần chạy từ nhật ký và kho bằng chứng: HTML, JSON, SARIF hoặc kịch bản tái lập (repro). Nhãn không bao giờ bị sửa."""
+    from rfcv.ui.report import load_run, resolve_run, to_html, to_json, to_repro, to_sarif
 
-    if format not in ("html", "json", "sarif"):
-        typer.echo(f"LỖI: --format phải là html, json hoặc sarif, không phải '{format}'", err=True)
+    if format not in ("html", "json", "sarif", "repro"):
+        typer.echo(f"LỖI: --format phải là html, json, sarif hoặc repro, không phải '{format}'", err=True)
         raise typer.Exit(2)
     try:
-        loaded = load_run(resolve_run(run_id, runs))
+        run_dir = resolve_run(run_id, runs)
+        loaded = load_run(run_dir)
     except FileNotFoundError as exc:
         typer.echo(f"LỖI: {exc}", err=True)
         raise typer.Exit(2) from exc
-    text = (
-        to_html(loaded)
-        if format == "html"
-        else json.dumps(to_json(loaded) if format == "json" else to_sarif(loaded), ensure_ascii=False, indent=2)
-    )
+    if format == "repro":
+        text = to_repro(loaded, run_dir)
+    elif format == "html":
+        text = to_html(loaded)
+    else:
+        text = json.dumps(to_json(loaded) if format == "json" else to_sarif(loaded), ensure_ascii=False, indent=2)
     if out is None:
         typer.echo(text)
     else:
