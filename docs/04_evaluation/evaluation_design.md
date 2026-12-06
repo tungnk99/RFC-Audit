@@ -148,7 +148,7 @@ Phiên bản mới nhất của các bản triển khai chưa có nhãn chuẩn.
 | Mã | Cấu hình | Mô tả | Trả lời câu hỏi |
 | --- | --- | --- | --- |
 | **C0** | Hệ thống đầy đủ | Theo thiết kế | Tất cả |
-| B1 | Chỉ kiểm thử | Chạy mọi mẫu hợp lệ của adapter cho từng yêu cầu, không có agent, không có T1/T2; nhãn theo R0–R7 | Agent đem lại gì so với chạy bộ kiểm thử (vị trí mã, loại D, phát hiện mâu thuẫn) |
+| B1 | Chỉ kiểm thử | Chạy mọi mẫu hợp lệ của adapter cho từng yêu cầu, không có agent, không có T1/T2; nhãn theo V0–V9 | Agent đem lại gì so với chạy bộ kiểm thử (vị trí mã, loại D, phát hiện mâu thuẫn) |
 | B2 | LLM tự gán nhãn | Một agent duy nhất, cùng mô hình, có công cụ đọc mã và quyền chạy cùng mẫu kiểm thử, tự đưa ra nhãn. Không có Verdict engine | F1: tỉ lệ COMPLIANT sai khi để LLM kết luận (thiết kế chính, Bảng 9) |
 | B3 | Planner cố định | Thay Planner bằng sổ tay điều tra chạy cứng theo loại yêu cầu | Planner bằng LLM có cần thiết không |
 | B4 | Không Verifier | Bỏ nhiệm vụ `CRITIQUE` | Đóng góp của bước phản biện |

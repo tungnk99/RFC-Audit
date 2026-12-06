@@ -16,3 +16,5 @@ Báo cáo cuối mỗi lượt (kể cả lượt không có việc): bình lu�
 Thông báo: sau bình luận Digest, chạy `.github/agent-loop/notify.sh "<Đã xong ... | Tiếp theo ...>"` (một tin, dưới 400 ký tự, tiếng Việt, không chứa chi tiết lỗ hổng chưa vá, không in token). Script tự bỏ qua nếu chưa cấu hình Telegram.
 
 Kênh thông báo ưu tiên (tạm thời): Slack, gửi tin nhắn riêng (DM) cho chủ repo Ky Tung. Gửi cùng bản tóm tắt "Đã xong | Tiếp theo" bằng connector Slack trước; nếu connector không dùng được thì rơi về `notify.sh` (Telegram, tính sau), và luôn có bình luận Digest. Không đưa chi tiết lỗ hổng chưa vá vào tin Slack.
+
+Kích hoạt planner khi hết việc: sau khi xong lượt, nếu không còn issue `approved` nào chưa làm (kể cả khi lượt này không có việc) và Digest cho thấy planner chưa chạy trong 20 phút gần nhất, hãy chạy ngay tác vụ planner bằng công cụ `fire_trigger` với `trigger_id` = `trig_01XYzukbUXGCCfuXNU92D7Cj` (nếu có công cụ này). Không có công cụ thì ghi "planner chờ lượt giờ" vào Digest. Không kích hoạt planner nếu ngân sách 12 PR/24 giờ đã hết hoặc đã có ≥ 15 issue `agent-todo` chưa duyệt. Mỗi lượt worker chỉ kích hoạt planner tối đa 1 lần.

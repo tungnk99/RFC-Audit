@@ -19,7 +19,10 @@
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
+- #13 PR #19 — pytest 907 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: chỉ đối chiếu tên quy tắc R→V, chưa rà các mệnh đề khác
+- #12 PR #18 — pytest 907 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: chạy lại E2 bởi người ngoài, chưa có lệnh chạy lại SUT thật (BL-35 vẫn Chưa làm)
 - #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
+- #11 PR #16 — pytest 905 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: errata mới ghi UNCHECKED; RFC 8446/9846 chờ BL-25
 
 ## Lỗi lặp / cần người xem
 - Nghi vấn `tests/test_naming` đỏ: đã xác minh KHÔNG đúng (2026-12-06): CI `dev` xanh, `tests/test_naming` 11 passed.
@@ -32,5 +35,5 @@
 - `docs/05_project/backlog.md` (BL-nn) và `improvement_log.md` (CT-nn) là nguồn việc chính thức; `tests/test_backlog.py` đòi mỗi YD/CT mở có ít nhất một BL.
 
 ## Ngân sách
-- Tối đa 8 PR mới mỗi 24 giờ (chạy 24/7); tối đa 3 issue đề xuất mỗi lần planner chạy; tối đa 2 issue `agent-wip` cùng lúc.
+- Tối đa 12 PR mới mỗi 24 giờ (chạy 24/7); mỗi đợt planner đề xuất tối thiểu 10 issue (dừng nếu đã có ≥ 15 `agent-todo` chưa duyệt); tối đa 2 issue `agent-wip` cùng lúc.
 - Không chạy lệnh dùng LLM thật hay mạng ngoài (tốn tiền, cần key): chỉ test/offline.

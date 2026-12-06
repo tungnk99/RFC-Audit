@@ -10,7 +10,18 @@ from helpers import t1, t3
 from rfcv.core.trace import TraceLog
 from rfcv.domains.rfc_protocol.payloads import AspectValue, Outcome
 from rfcv.evidence.store import EvidenceStore
-from rfcv.ui.report import IN_PROGRESS, LABELS, MODAL_ORDER, coverage, load_run, modal_class, to_html, to_json, to_sarif
+from rfcv.ui.report import (
+    IN_PROGRESS,
+    LABELS,
+    MODAL_ORDER,
+    coverage,
+    load_run,
+    modal_class,
+    to_html,
+    to_json,
+    to_repro,
+    to_sarif,
+)
 
 RUN = "run-report"
 # (id, câu RFC, loại, từ khoá, nhãn, quy tắc, assurance, lý do dừng)
@@ -55,6 +66,7 @@ def build_run(root: Path, *, interrupted: bool = True) -> Path:
             "stop_reason": stop,
             "evidence_ids": ids,
             "rules_version": "sha256:rules",
+            "spec": {"ref": spec_ref, "sentence_hash": f"sha256:s-{rid}", "document": "RFC1 xml sha256:doc1"},
         }
         trace.append(RUN, "verdict", verdict, requirement_id=rid)
         if label == "VIOLATION":
@@ -171,6 +183,36 @@ def test_report_command_writes_each_format_from_a_run_directory(tmp_path: Path) 
     assert runner.invoke(app, ["report", "run-khong-co", "--runs", str(tmp_path)]).exit_code == 2
 
 
+def test_repro_has_one_command_per_violation_citing_real_evidence_and_keeps_labels(tmp_path: Path) -> None:
+    from typer.testing import CliRunner
+
+    from rfcv.ui.cli import app
+
+    run_dir = build_run(tmp_path)
+    loaded = load_run(run_dir)
+    text = to_repro(loaded, run_dir)
+    violations = [r for r in loaded.rows if r.label == "VIOLATION"]
+    commands = [line for line in text.splitlines() if line.startswith("rfcv trace ")]
+    assert len(commands) == len(violations) == 1 and f"--requirement {violations[0].requirement_id}" in commands[0]
+    store = EvidenceStore(run_dir / "evidence.db")
+    try:
+        cited = [i for i in text.split() if i.startswith("sha256:") and i != "sha256:rules"]
+        assert cited and all(store.get(i) is not None for i in cited)  # 0 evidence_id bịa
+    finally:
+        store.close()
+    assert [r.label for r in load_run(run_dir).rows] == [r.label for r in loaded.rows]  # không đổi nhãn
+    out = CliRunner().invoke(app, ["report", RUN, "--runs", str(tmp_path), "--format", "repro"])
+    assert out.exit_code == 0 and out.output.rstrip("\n") == text.rstrip("\n")
+
+
+def test_repro_quotes_untrusted_values_and_skips_non_violations(tmp_path: Path) -> None:
+    run_dir = build_run(tmp_path)
+    text = to_repro(load_run(run_dir), run_dir)
+    assert "R-2" not in text and "COMPLIANT" not in text
+    assert all(not line or line.startswith(("#", "rfcv trace ")) for line in text.splitlines())
+    assert not any(ord(ch) < 0x20 and ch != "\n" for ch in text)
+
+
 def test_status_reports_progress_and_token_cost_without_inventing_usd(tmp_path: Path) -> None:
     from typer.testing import CliRunner
 
@@ -186,3 +228,33 @@ def test_status_reports_progress_and_token_cost_without_inventing_usd(tmp_path: 
     assert data["tool_calls"]["total"] == 9 and data["usd"] is None  # USD cần bảng giá (BL-76), không đoán
     text = CliRunner().invoke(app, ["status", RUN, "--runs", str(tmp_path)]).output
     assert f"{len(REQS)}/{len(REQS) + 1} đã có kết luận" in text and "USD: chưa tính" in text
+
+
+def test_every_decided_verdict_reports_rfc_version_and_hashes_and_never_claims_errata(tmp_path: Path) -> None:
+    report = load_run(build_run(tmp_path))
+    decided = [r for r in report.rows if r.label != IN_PROGRESS]
+    assert decided and all(r.spec.complete for r in decided)  # 100% kết luận có phiên bản RFC và băm
+    assert {r.spec.version for r in decided} == {"RFC1"} and {r.spec.doc_format for r in decided} == {"xml"}
+    data = to_json(report)
+    assert data["coverage"]["spec_recorded"] == {"decided": len(REQS), "with_version_and_hash": len(REQS)}
+    assert all(q["spec"]["errata"] == "UNCHECKED" for q in data["requirements"])  # chưa có nguồn errata
+    html = to_html(report)
+    assert "RFC1 (xml)" in html and "errata: UNCHECKED" in html
+
+
+def test_report_does_not_change_labels_and_flags_missing_spec_source(tmp_path: Path) -> None:
+    run_dir = build_run(tmp_path)
+    before = {r.requirement_id: r.label for r in load_run(run_dir).rows}
+    trace = TraceLog(run_dir / "trace.db")
+    trace.append(
+        RUN, "requirement_start", {"round": 0, "rtype": "B", "modal": "MUST", "spec_ref": "x"}, requirement_id="R-10"
+    )
+    trace.append(
+        RUN,
+        "verdict",
+        {"label": "UNVERIFIABLE", "rule": "V9", "stop_reason": "BUDGET", "evidence_ids": []},
+        requirement_id="R-10",
+    )
+    report = load_run(run_dir)
+    assert {r.requirement_id: r.label for r in report.rows if r.requirement_id in before} == before
+    assert coverage(report)["spec_recorded"]["with_version_and_hash"] == len(REQS)  # R-10 không có nguồn: không tính

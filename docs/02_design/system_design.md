@@ -774,6 +774,7 @@ Hệ thống có bốn loại giao diện, ứng với bốn đối tượng tư
 | `rfcv review <run_id>` | Mở bảng duyệt NEEDS\_REVIEW |
 | `rfcv verify <run_id>` | Kiểm tra chuỗi hash, tính lại nhãn, chạy lại T2 và T3 |
 | `rfcv report <run_id> --format html\|json\|sarif` | Sinh lại báo cáo |
+| `rfcv report <run_id> --format repro` | Kịch bản tái lập: mỗi VIOLATION một lệnh `rfcv trace` kèm `evidence_id` các ca T3 FAIL (chỉ đọc nhật ký, không chạy SUT) |
 
 *Bảng 22. Lệnh dòng lệnh.*
 

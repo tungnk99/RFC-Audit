@@ -57,7 +57,7 @@
 | Bài toán con | Với một yêu cầu, ví dụ TLS13-0042 (loại B, MUST): nhận bản ghi quá dài thì có gửi record\_overflow rồi đóng kết nối không? | RFC Analyst; người kiểm chứng duyệt |
 | Câu hỏi cụ thể | Còn thiếu T3 cho biến thể nào? T1 có mâu thuẫn T3 không? | Verdict engine, sau mỗi vòng |
 
-*Bảng 2. Ba tầng của bài toán. Mỗi bài toán con có tiêu chí "giải xong" định sẵn: một trong các quy tắc R0–R6 áp dụng được.*
+*Bảng 2. Ba tầng của bài toán. Mỗi bài toán con có tiêu chí "giải xong" định sẵn: một trong các quy tắc V0–V8 áp dụng được.*
 
 ### 2.2. Hai kênh giao tiếp
 
@@ -95,7 +95,7 @@ GĐ2  Giải từng bài toán con (vòng lặp theo yêu cầu)
      └── chưa đủ và còn ngân sách: vòng mới  |  đủ, Planner dừng hoặc hết ngân sách: thoát
 
 GĐ3  Kết luận
-     Verdict engine gán nhãn R0–R7 ─▶ Report Agent ─▶ Output gate ─▶ báo cáo
+     Verdict engine gán nhãn V0–V9 ─▶ Report Agent ─▶ Output gate ─▶ báo cáo
 ```
 
 ## 3. Lỗi thật làm dữ liệu chuẩn
@@ -213,11 +213,11 @@ Ngưỡng trong mã là 16384 + 102 = **16486**, trùng với ngưỡng đo bằ
 
 | Yêu cầu | Phiên bản | Bằng chứng | Nhãn |
 | --- | --- | --- | --- |
-| §5.2: bản ghi đã mã hoá &gt; 2^14+256 → record\_overflow (loại B) | bug | T3 FAIL hợp lệ (tlsfuzzer, socket thô) | **VIOLATION** (R1) |
-| như trên | fix, head | T3 PASS mọi biến thể bắt buộc; T1 khớp | COMPLIANT (R2) |
-| §5.1: bản ghi chưa mã hoá &gt; 2^14 → record\_overflow (loại B) | head | T3 FAIL ở biến thể vừa vượt ngưỡng; T1 cho THRESHOLD = MISMATCH | **VIOLATION** (R1), ứng viên cần người kiểm chứng xác nhận |
+| §5.2: bản ghi đã mã hoá &gt; 2^14+256 → record\_overflow (loại B) | bug | T3 FAIL hợp lệ (tlsfuzzer, socket thô) | **VIOLATION** (V2) |
+| như trên | fix, head | T3 PASS mọi biến thể bắt buộc; T1 khớp | COMPLIANT (V5) |
+| §5.1: bản ghi chưa mã hoá &gt; 2^14 → record\_overflow (loại B) | head | T3 FAIL ở biến thể vừa vượt ngưỡng; T1 cho THRESHOLD = MISMATCH | **VIOLATION** (V2), ứng viên cần người kiểm chứng xác nhận |
 
-*Bảng 10. Kết luận theo R0–R7. Kết quả ở dòng cuối có thể là lựa chọn tương thích có chủ đích của wolfSSL, nên cần người kiểm chứng xem lại trước khi coi là lỗi.*
+*Bảng 10. Kết luận theo V0–V9. Kết quả ở dòng cuối có thể là lựa chọn tương thích có chủ đích của wolfSSL, nên cần người kiểm chứng xem lại trước khi coi là lỗi.*
 
 ## 5. Đánh giá khả thi
 
