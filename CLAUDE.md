@@ -17,7 +17,8 @@ Phải chạy hết các lệnh trên và xanh trước khi mở PR. Nếu một
 Khi một lệnh đỏ, chỉ chạy lại phần đỏ trong lúc sửa; chạy đủ bộ một lần cuối.
 
 ## Quy tắc cứng
-- Chỉ push lên nhánh `claude/<chủ-đề>`; PR nhắm vào `dev`. Không push `dev`/`main`, không merge, không force-push, không viết lại lịch sử.
+- Chỉ push lên nhánh `claude/<chủ-đề>`; PR nhắm vào `dev`. Không push thẳng `dev`/`main`, không force-push, không viết lại lịch sử.
+- Quyền merge (chủ repo cấp 2026-12-06): chỉ được merge PR **do chính mình mở cho issue `approved`**, vào **`dev`**, khi CI xanh và không xung đột. **Tuyệt đối không merge vào `main`**, không merge PR của người/luồng khác, không bypass branch protection.
 - Không đụng nhánh `feat/multi-protocol-eval` và giai đoạn CVE-triage trừ khi issue nói rõ.
 - Không bỏ/skip/xoá test để cho xanh. Không nới `pyright` strict, ruff, hay contract import-linter; nếu cần đổi, dừng và gắn `agent-blocked`.
 - Không chạy gì dùng LLM thật hoặc cần API key/mạng ngoài; không thêm dependency khi issue không yêu cầu (đổi `pyproject.toml`/`uv.lock` cần issue riêng).
