@@ -73,7 +73,7 @@ Luận văn hướng tới ba mục tiêu cụ thể:
 ### 3.1. Kiến trúc tổng thể và luồng xử lý
 Hệ thống `RFC-Audit` được tổ chức theo mô hình **Hub-and-Spoke** với 6 hợp đồng kiến trúc bất biến kiểm tra tự động bằng `import-linter` (lõi `core` không phụ thuộc miền, miền không phụ thuộc runtime/framework LLM, `agents/` chỉ chứa schema và lời nhắc, `VerdictEngine` là hàm thuần không I/O và không LLM).
 
-![Kiến trúc tổng thể hệ thống RFC-Audit](../assets/figures/architecture_overview.svg)
+![Kiến trúc tổng thể hệ thống RFC-Audit](../assets/figures/bao_cao_luan_van_hoi_dong_figure_1.svg)
 
 Luồng điều tra một yêu cầu RFC diễn ra khép kín theo các bước:
 1. **Chuẩn hoá đặc tả (`RFC Gate` & `RFC Analyst`):** tách câu RFC có mã băm định danh, chuyển thành đặc tả hành vi có kiểu **RBS** (`Requirement Behavior Spec` gồm `actor`, `state`, `trigger`, `where`, `expect`, `variants`) và biên dịch thành oracle kiểm thử.

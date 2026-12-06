@@ -32,7 +32,8 @@ def py_files(*dirs: str) -> Iterator[Path]:
 
 
 def rel(p: Path) -> str:
-    return p.relative_to(ROOT).as_posix()
+    base = ROOT if p.is_relative_to(ROOT) else ROOT.parent
+    return p.relative_to(base).as_posix()
 
 
 def test_python_modules_are_ascii_snake_case() -> None:
