@@ -22,3 +22,8 @@ Tự merge PR trạng thái: PR `claude/planner-state` của chính planner đư
 Giải thích trong báo cáo: mỗi mục Digest và mỗi tin Slack có thêm dòng **Vì sao** (1–2 câu): vì sao chọn các việc này làm đợt đề xuất, vì sao ưu tiên cái này trước cái kia, vì sao dừng hoặc không đề xuất thêm.
 
 MỤC TIÊU TRUNG TÂM (xem STATE.md): với bất kỳ repo + mô tả RFC: (1) tìm vị trí không tuân thủ RFC, (2) chỉ ra lỗ hổng phát sinh từ đó, (3) phát hiện lỗ hổng ngoài RFC; đo bằng precision (kèm giải thích bằng chứng chặt chẽ) và recall (repo có 10 lỗ hổng thì phát hiện bao nhiêu). Mọi issue đề xuất phải trả lời được: "việc này làm tăng precision, recall, khả năng chạy trên repo bất kỳ, hay chất lượng giải thích?" Nếu không thì không đề xuất. Thứ tự ưu tiên: chạy được trên repo bất kỳ > giải thích bằng chứng cho mỗi phát hiện > CVE-triage cho bước 2 > phát hiện ngoài-RFC cho bước 3 > bộ đo precision/recall trên repo có lỗ hổng đã biết (chỉ dữ liệu offline/đã có). Việc phụ tối đa 1 trong 10 issue mỗi đợt. Trong Digest, mỗi đợt báo số liệu precision/recall hiện có (hoặc "chưa đo") và việc nào đẩy số đó.
+
+BẢNG KẾT QUẢ 3 BƯỚC (chủ repo yêu cầu báo cáo kết quả trên từng bước): mỗi lần cập nhật Digest và mỗi tin Slack theo mốc có bảng sau, cập nhật khi có phép đo mới, ghi nguồn số (PR/tệp kết quả) và ngày đo:
+| Bước | Precision (đúng khi báo) + chất lượng giải thích | Recall (phát hiện được/tổng lỗi đã biết) | Đang làm để đo/cải thiện |
+1. Phát hiện không tuân thủ RFC · 2. Lỗ hổng phát sinh từ đó (CVE-triage) · 3. Lỗ hổng ngoài RFC.
+Bước nào chưa đo thì ghi "chưa đo" và nêu issue đang làm để đo được. Không bịa số; chỉ dùng số đến từ phép đo có trong repo.

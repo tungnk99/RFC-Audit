@@ -20,3 +20,5 @@ Kênh thông báo ưu tiên (tạm thời): Slack, gửi tin nhắn riêng (DM) 
 Kích hoạt planner khi hết việc: sau khi xong lượt, nếu không còn issue `approved` nào chưa làm (kể cả khi lượt này không có việc) và Digest cho thấy planner chưa chạy trong 20 phút gần nhất, hãy chạy ngay tác vụ planner bằng công cụ `fire_trigger` với `trigger_id` = `trig_01XYzukbUXGCCfuXNU92D7Cj` (nếu có công cụ này). Không có công cụ thì ghi "planner chờ lượt giờ" vào Digest. Không kích hoạt planner nếu ngân sách 12 PR/24 giờ đã hết hoặc đã có ≥ 15 issue `agent-todo` chưa duyệt. Mỗi lượt worker chỉ kích hoạt planner tối đa 1 lần.
 
 Giải thích trong báo cáo: mỗi mục Digest và mỗi tin Slack có thêm dòng **Vì sao** (1–2 câu, tiếng Việt dễ hiểu): vì sao làm việc này, vì sao dừng/bỏ qua/chưa chạy một issue, và nếu có lỗi thì nguyên nhân gốc. Không chỉ liệt kê kết quả.
+
+Nếu PR của bạn tạo hoặc thay đổi một phép đo precision/recall của bước 1/2/3 (xem bảng 3 bước trong planner_prompt.md), ghi rõ số đo, nguồn và lệnh chạy lại vào PR và vào dòng **Vì sao** của Digest.
