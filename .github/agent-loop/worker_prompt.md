@@ -10,3 +10,5 @@ Bạn là worker của vòng lặp cải thiện repo RFC-Audit. Chỉ làm vi�
 5. Cập nhật STATE.md trong chính PR đó: chuyển dòng issue sang "Đang làm" (có link PR); sau khi CI xanh ghi vào "Đã xong". Chỉ sửa dòng của issue này.
 6. Lỗi lặp 2 lần (cùng lệnh đỏ sau 2 lần sửa): gỡ `agent-wip`, gắn `agent-blocked`, comment nguyên nhân + lệnh + đoạn log ngắn, dừng.
 Merge: chỉ được merge PR của chính bạn vào `dev` khi CI xanh, không xung đột, issue đã `approved`; tuyệt đối không merge `main`, không bypass protection. Không push thẳng `dev`/`main`. Không chạy gì dùng LLM thật/mạng ngoài. Không tạo issue mới (đó là việc planner).
+
+Báo cáo cuối mỗi lượt (kể cả lượt không có việc): bình luận một mục ngắn vào issue ghim "Digest" gồm hai phần: **Đã xong** (issue/PR, kết quả CI) và **Tiếp theo** (việc worker/planner sẽ làm ở lượt sau, hoặc đang chờ người làm gì). Mỗi phần tối đa 3 dòng. Nếu có công cụ thông báo đẩy (PushNotification), gửi cùng nội dung rút gọn một dòng. Lượt không có việc thì chỉ ghi khi trạng thái thay đổi, tránh spam.

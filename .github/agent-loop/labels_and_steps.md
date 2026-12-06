@@ -21,3 +21,7 @@ for l in agent-todo approved agent-wip agent-blocked gen-1 gen-2 gen-3; do gh la
 6. Chạy thử: tạo issue nhỏ rủi ro thấp, gắn `approved`, bấm Run now cho worker, đọc transcript, rồi Run now cho planner. Đề xuất issue đầu tiên: sửa `test_naming` đỏ trên `dev`.
 7. Cả hai chạy 24/7: worker mỗi 3 giờ (tối đa 8 lần/ngày, mỗi lần 1 issue), planner mỗi giờ + khi PR merge. Chốt chặn chi phí: ngân sách PR trong STATE.md, nhãn `approved`, và công tắc tắt mỗi task.
 7b. Theo dõi hạn mức ở claude.ai/settings/usage sau vài đêm; kết nối GitHub hết hạn thì task tự tắt sau 72 giờ.
+
+# Nhận thông báo "đã xong gì / tiếp theo làm gì"
+- Agent bình luận vào issue ghim "Digest" sau mỗi lượt. Lưu ý: commit và comment mang danh GitHub của bạn, nên GitHub KHÔNG gửi thông báo cho chính bạn khi bạn là tác giả. Muốn GitHub mobile báo được, cần một tài khoản GitHub riêng cho agent (hoặc nhờ ai đó), hoặc dùng kênh khác.
+- Kênh khác khả thi: thông báo đẩy của ứng dụng Claude (nếu routine gọi được PushNotification) hoặc email/Slack qua connector. Sẽ kiểm chứng trong lần chạy thử.
