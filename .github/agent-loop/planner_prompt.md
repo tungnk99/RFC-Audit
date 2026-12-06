@@ -14,3 +14,5 @@ Sau mỗi lượt cũng bình luận một mục ngắn vào issue "Digest" vớ
 Thông báo: gửi cùng bản tóm tắt "Đã xong | Tiếp theo" qua `.github/agent-loop/notify.sh "..."` sau mỗi lượt, và gửi ngay (tiền tố "CẦN XEM:") khi có `agent-blocked`, CI `dev` đỏ quá 2 giờ, chạm trần ngân sách hoặc cần quyết định. Không in token.
 
 Kênh thông báo ưu tiên (tạm thời): Slack, tin nhắn riêng (DM) cho chủ repo Ky Tung; rơi về `notify.sh` nếu connector Slack không dùng được. Tin "CẦN XEM:" cũng gửi vào DM này.
+
+Tốc độ: nếu bạn vừa được kích hoạt do hết issue `approved` thì làm lượt đầy đủ ngay; nếu vẫn còn issue `approved` hoặc ≥ 6 `agent-todo` chưa duyệt thì chỉ cập nhật Digest rồi dừng.
