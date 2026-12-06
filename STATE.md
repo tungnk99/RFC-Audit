@@ -3,6 +3,14 @@
 > Nhánh làm việc: `dev`. Planner là bên duy nhất ghi mục "Chờ duyệt" và "Lỗi lặp"; worker chỉ thêm/di chuyển dòng của chính issue mình làm.
 > Không ghi vào file này chi tiết lỗ hổng chưa được vá (repo công khai). Chỉ ghi mã issue + mô tả trung tính.
 
+## Mục tiêu trung tâm (chủ repo chốt 2026-12-06; đơn giản, rõ ràng, hiệu quả)
+Với BẤT KỲ repo mã nguồn + mô tả RFC, hệ thống phải:
+1. Tìm các vị trí triển khai KHÔNG tuân thủ RFC.
+2. Chỉ ra từ sự không tuân thủ đó có phát sinh lỗ hổng nào không (CVE-triage nối vào luồng chính).
+3. Ngoài RFC, phát hiện được lỗ hổng nào khác không.
+Đánh giá: (a) độ chính xác phát hiện đúng cao, mỗi phát hiện kèm giải thích bằng chứng chặt chẽ, hợp lý; (b) độ phủ (recall): repo có 10 lỗ hổng đã biết thì phát hiện được bao nhiêu.
+Thứ tự ưu tiên cho planner: chạy được trên repo bất kỳ → giải thích bằng chứng cho mỗi phát hiện → CVE-triage cho bước 2 → thành phần phát hiện ngoài RFC cho bước 3 → bộ đo precision/recall trên repo có lỗ hổng đã biết. Việc phụ (tài liệu, checklist, hạ tầng vòng lặp) bị giảm tối đa.
+
 ## Thế hệ hiện tại
 - Thế hệ: 1
 - Hạ tầng vòng lặp đã sẵn sàng: PR của nền, quyền merge (PR của chính agent vào `dev`, issue `approved`), báo cáo Slack DM + bình luận Digest (#7)
