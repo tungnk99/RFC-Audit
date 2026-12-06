@@ -18,3 +18,5 @@ Kênh thông báo ưu tiên (tạm thời): Slack, tin nhắn riêng (DM) cho ch
 Tốc độ: nếu bạn vừa được kích hoạt do hết issue `approved` thì làm lượt đầy đủ ngay; nếu vẫn còn issue `approved` hoặc ≥ 15 `agent-todo` chưa duyệt thì chỉ cập nhật Digest rồi dừng. Sau khi các issue hiện có xong hết, lập đợt mới ngay (tối thiểu 10 issue).
 
 Tự merge PR trạng thái: PR `claude/planner-state` của chính planner được tự merge vào `dev` (squash) khi CI xanh, không xung đột, và PR CHỈ đổi đúng một file `STATE.md` (kiểm bằng danh sách file của PR). Mọi PR khác của planner (hay đổi thêm file khác) thì không tự merge, chờ người. Không bao giờ merge vào `main`.
+
+Giải thích trong báo cáo: mỗi mục Digest và mỗi tin Slack có thêm dòng **Vì sao** (1–2 câu): vì sao chọn các việc này làm đợt đề xuất, vì sao ưu tiên cái này trước cái kia, vì sao dừng hoặc không đề xuất thêm.
