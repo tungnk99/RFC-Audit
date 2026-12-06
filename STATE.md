@@ -10,7 +10,6 @@
 
 ## Chờ duyệt (planner đề xuất, bạn gắn `approved` mới chạy)
 <!-- dạng: - #<issue> [gen N] <mục tiêu> — rủi ro: thấp|vừa|cao — cha: #<issue hoặc BL-nn> -->
-- #11 [gen 1] BL-26: ghi phiên bản RFC, errata, hash vào mọi kết luận — rủi ro: vừa — cha: BL-26
 - #12 [gen 1] BL-35: sinh kịch bản tái lập một lệnh cho mỗi VIOLATION (chỉ sinh nội dung, offline) — rủi ro: thấp–vừa — cha: BL-35
 - #13 [gen 1] BL-93: rà soát tài liệu thiết kế cho khớp mã (chỉ sửa docs) — rủi ro: thấp — cha: BL-93
 
@@ -20,6 +19,7 @@
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
 - #7 PR #9 — pytest 903 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: không
+- #11 PR #16 — pytest 905 passed, ruff/pyright/lint-imports sạch, CI xanh — còn dở: errata mới ghi UNCHECKED; RFC 8446/9846 chờ BL-25
 
 ## Lỗi lặp / cần người xem
 - Nghi vấn `tests/test_naming` đỏ: đã xác minh KHÔNG đúng (2026-12-06): CI `dev` xanh, `tests/test_naming` 11 passed.

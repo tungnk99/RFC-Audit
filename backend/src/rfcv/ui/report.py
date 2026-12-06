@@ -47,6 +47,42 @@ class Location:
     line_end: int
 
 
+# Trạng thái errata: repo chưa có nguồn errata (RFC Editor) để đối chiếu, nên không khẳng định "không có errata".
+ERRATA_UNCHECKED = "UNCHECKED"
+
+
+@dataclass(frozen=True)
+class SpecSource:
+    """Văn bản đặc tả mà kết luận dựa vào (BL-26): kết luận chỉ có giá trị cho đúng văn bản đã đọc."""
+
+    version: str = ""  # tên RFC, ví dụ RFC8446
+    doc_format: str = ""  # xml | txt
+    doc_hash: str = ""  # băm tài liệu
+    sentence_hash: str = ""  # băm câu
+    errata: str = ERRATA_UNCHECKED
+
+    @property
+    def complete(self) -> bool:
+        return bool(self.version and self.doc_hash and self.sentence_hash)
+
+    def to_json(self) -> dict[str, str]:
+        return {
+            "rfc_version": self.version,
+            "document_format": self.doc_format,
+            "document_hash": self.doc_hash,
+            "sentence_hash": self.sentence_hash,
+            "errata": self.errata,
+        }
+
+
+def _spec_source(verdict: dict[str, Any] | None) -> SpecSource:
+    spec: dict[str, Any] = (verdict or {}).get("spec") or {}
+    parts = str(spec.get("document", "")).split(" ", 2)  # "<tên> <định dạng> <băm tài liệu>"
+    if len(parts) != 3:
+        return SpecSource(sentence_hash=str(spec.get("sentence_hash", "")))
+    return SpecSource(parts[0], parts[1], parts[2], str(spec.get("sentence_hash", "")))
+
+
 @dataclass(frozen=True)
 class RequirementRow:
     requirement_id: str
@@ -63,6 +99,7 @@ class RequirementRow:
     explanation: str | None = None
     cited_evidence_ids: tuple[str, ...] = ()
     failed_cases: int = 0  # số T3 FAIL (kiểm thử cho thấy SUT sai)
+    spec: SpecSource = field(default_factory=SpecSource)
 
 
 @dataclass(frozen=True)
@@ -144,6 +181,7 @@ def _row(
         spec_ref=str(start.get("spec_ref", "")),
         rtype=str(start.get("rtype", "")),
         modal=str(start.get("modal", "")),
+        spec=_spec_source(verdict),
         label=str(verdict["label"]) if verdict else IN_PROGRESS,
         rule=str(verdict["rule"]) if verdict else "",
         assurance=str(verdict["assurance"]) if verdict and verdict.get("assurance") else None,
@@ -204,6 +242,10 @@ def coverage(report: RunReport) -> dict[str, Any]:
         },
         "unverifiable_by_reason": dict(Counter(r.stop_reason or "không rõ" for r in rows if r.label == "UNVERIFIABLE")),
         "tokens": sum(r.tokens for r in rows),
+        "spec_recorded": {
+            "decided": sum(1 for r in rows if r.label != IN_PROGRESS),
+            "with_version_and_hash": sum(1 for r in rows if r.label != IN_PROGRESS and r.spec.complete),
+        },
     }
 
 
@@ -280,6 +322,7 @@ def to_json(report: RunReport) -> dict[str, Any]:
                 },
                 "explanation": r.explanation,
                 "cited_evidence_ids": list(r.cited_evidence_ids),
+                "spec": r.spec.to_json(),
             }
             for r in report.rows
         ],
@@ -345,8 +388,9 @@ bộ quy tắc <code>{{ report.rules_version[:19] }}</code> · {{ cov.total }} y
 {% for r, n in cov.unverifiable_by_reason.items() %}{{ r }} {{ n }}{% if not loop.last %}, {% endif %}{% endfor %}.{% endif %}</p>
 
 <h2>Từng yêu cầu</h2>
-<table><tr><th>Yêu cầu</th><th>Câu RFC</th><th>Loại</th><th>Nhãn</th><th>Quy tắc</th><th>Vị trí mã</th><th>Giải thích</th></tr>
+<table><tr><th>Yêu cầu</th><th>Câu RFC</th><th>Văn bản nguồn</th><th>Loại</th><th>Nhãn</th><th>Quy tắc</th><th>Vị trí mã</th><th>Giải thích</th></tr>
 {% for r in report.rows %}<tr class="{{ r.label }}"><td>{{ r.requirement_id }}</td><td><code>{{ r.spec_ref }}</code><br>{{ r.modal }}</td>
+<td>{% if r.spec.version %}{{ r.spec.version }} ({{ r.spec.doc_format }})<br><code>{{ r.spec.doc_hash[:19] }}</code><br>errata: {{ r.spec.errata }}{% else %}–{% endif %}</td>
 <td>{{ r.rtype }}</td><td><b>{{ r.label }}</b>{% if r.assurance %}<br>{{ r.assurance }}{% endif %}</td><td>{{ r.rule }}</td>
 <td>{% if r.location %}<code>{{ r.location.file }}:{{ r.location.line_start }}-{{ r.location.line_end }}</code><br>{{ r.location.symbol }}{% else %}–{% endif %}</td>
 <td>{{ r.explanation or "(chưa có giải thích)" }}</td></tr>{% endfor %}</table>
