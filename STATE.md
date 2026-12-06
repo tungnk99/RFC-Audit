@@ -10,7 +10,6 @@
 
 ## Chờ duyệt (planner đề xuất, bạn gắn `approved` mới chạy)
 <!-- dạng: - #<issue> [gen N] <mục tiêu> — rủi ro: thấp|vừa|cao — cha: #<issue hoặc BL-nn> -->
-- #21 [gen 1] Đồng bộ trạng thái BL-26/35/34 trong backlog — rủi ro: thấp — cha: BL-26
 - #22 [gen 1] BL-32 `rfcv review` bảng NEEDS_REVIEW (chỉ đọc) — rủi ro: vừa — cha: BL-32
 - #23 [gen 1] BL-50 phần phát hiện hàm đổi cho `rerun` — rủi ro: vừa — cha: BL-50
 - #24 [gen 1] Hàm đo recall lỗi ngoài-RFC (offline) — rủi ro: thấp — cha: STATE
@@ -25,6 +24,7 @@
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
+- #21 → nhánh claude/sync-backlog-bl26-35-34 (PR sắp mở)
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
