@@ -14,7 +14,7 @@
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
-- #12 → nhánh claude/repro-script-violation (PR chờ mở)
+- #12 → nhánh claude/repro-script-violation (PR #18)
 
 ## Đã xong (kèm link PR, kết quả test)
 <!-- dạng: - #<issue> PR #<n> — pytest N passed, ruff/pyright/lint-imports sạch — còn dở: ... -->
