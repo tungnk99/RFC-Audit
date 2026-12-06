@@ -10,6 +10,19 @@
 
 ## Chờ duyệt (planner đề xuất, bạn gắn `approved` mới chạy)
 <!-- dạng: - #<issue> [gen N] <mục tiêu> — rủi ro: thấp|vừa|cao — cha: #<issue hoặc BL-nn> -->
+- #20 [gen 1] BL-34 tính USD từ bảng giá cục bộ — rủi ro: thấp — cha: BL-34
+- #21 [gen 1] Đồng bộ trạng thái BL-26/35/34 trong backlog — rủi ro: thấp — cha: BL-26
+- #22 [gen 1] BL-32 `rfcv review` bảng NEEDS_REVIEW (chỉ đọc) — rủi ro: vừa — cha: BL-32
+- #23 [gen 1] BL-50 phần phát hiện hàm đổi cho `rerun` — rủi ro: vừa — cha: BL-50
+- #24 [gen 1] Hàm đo recall lỗi ngoài-RFC (offline) — rủi ro: thấp — cha: STATE
+- #25 [gen 1] BL-24 phần offline: mọi câu có trạng thái cuối + lý do — rủi ro: vừa — cha: BL-24
+- #26 [gen 1] BL-51 test cấu trúc SARIF — rủi ro: thấp — cha: BL-51
+- #27 [gen 1] BL-44 test `unexplored` khi cạn ngân sách (agent giả) — rủi ro: thấp — cha: BL-44
+- #28 [gen 1] Rà README Lộ trình khớp CLI — rủi ro: thấp — cha: docs
+- #29 [gen 1] Đồng bộ checklist với backlog — rủi ro: thấp — cha: docs
+- #11 [gen 1] BL-26: ghi phiên bản RFC, errata, hash vào mọi kết luận — rủi ro: vừa — cha: BL-26
+- #12 [gen 1] BL-35: sinh kịch bản tái lập một lệnh cho mỗi VIOLATION (chỉ sinh nội dung, offline) — rủi ro: thấp–vừa — cha: BL-35
+- #13 [gen 1] BL-93: rà soát tài liệu thiết kế cho khớp mã (chỉ sửa docs) — rủi ro: thấp — cha: BL-93
 
 ## Đang làm
 <!-- dạng: - #<issue> → nhánh claude/<...> (PR #<n>) -->
@@ -23,7 +36,8 @@
 
 ## Lỗi lặp / cần người xem
 - Nghi vấn `tests/test_naming` đỏ: đã xác minh KHÔNG đúng (2026-12-06): CI `dev` xanh, `tests/test_naming` 11 passed.
-- PR #10 (worker kích hoạt planner khi hết việc) đang mở, chờ người xem.
+- PR #10 đã đóng/merge (không còn mở).
+- Cần người xác nhận: nối giai đoạn CVE-triage (`rfcv/triage`, đã có trên `dev`) vào `run_all`; planner chưa đề xuất issue cho việc này.
 
 ## Việc mở sẵn đã biết (nguồn cho planner, chưa phải issue)
 - Giai đoạn CVE-triage (đang ở thread/commit cục bộ khác; không động vào cho tới khi người báo đã vào `dev`).
