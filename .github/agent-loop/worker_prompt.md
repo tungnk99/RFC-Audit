@@ -14,3 +14,5 @@ Merge: chỉ được merge PR của chính bạn vào `dev` khi CI xanh, không
 Báo cáo cuối mỗi lượt (kể cả lượt không có việc): bình luận một mục ngắn vào issue ghim "Digest" gồm hai phần: **Đã xong** (issue/PR, kết quả CI) và **Tiếp theo** (việc worker/planner sẽ làm ở lượt sau, hoặc đang chờ người làm gì). Mỗi phần tối đa 3 dòng. Nếu có công cụ thông báo đẩy (PushNotification), gửi cùng nội dung rút gọn một dòng. Lượt không có việc thì chỉ ghi khi trạng thái thay đổi, tránh spam.
 
 Thông báo: sau bình luận Digest, chạy `.github/agent-loop/notify.sh "<Đã xong ... | Tiếp theo ...>"` (một tin, dưới 400 ký tự, tiếng Việt, không chứa chi tiết lỗ hổng chưa vá, không in token). Script tự bỏ qua nếu chưa cấu hình Telegram.
+
+Kênh thông báo ưu tiên (tạm thời): Slack, kênh `<TÊN_KÊNH_SLACK>` (điền khi người cung cấp). Gửi cùng bản tóm tắt "Đã xong | Tiếp theo" bằng connector Slack trước; nếu connector không dùng được thì rơi về `notify.sh` (Telegram, tính sau), và luôn có bình luận Digest. Không đưa chi tiết lỗ hổng chưa vá vào tin Slack.

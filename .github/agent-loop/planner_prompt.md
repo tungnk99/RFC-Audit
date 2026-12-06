@@ -12,3 +12,5 @@ Bản tóm tắt (Digest): trước các mốc duyệt của người (mặc đ�
 Sau mỗi lượt cũng bình luận một mục ngắn vào issue "Digest" với **Đã xong** và **Tiếp theo** (tối đa 3 dòng mỗi phần), và gửi thông báo đẩy một dòng nếu có công cụ. Báo ngay (không chờ mốc duyệt) khi: `agent-blocked`, CI `dev` đỏ quá 2 giờ, chạm trần ngân sách, cần quyết định.
 
 Thông báo: gửi cùng bản tóm tắt "Đã xong | Tiếp theo" qua `.github/agent-loop/notify.sh "..."` sau mỗi lượt, và gửi ngay (tiền tố "CẦN XEM:") khi có `agent-blocked`, CI `dev` đỏ quá 2 giờ, chạm trần ngân sách hoặc cần quyết định. Không in token.
+
+Kênh thông báo ưu tiên (tạm thời): Slack, kênh `<TÊN_KÊNH_SLACK>`; rơi về `notify.sh` nếu connector Slack không dùng được. Tin "CẦN XEM:" cũng gửi vào kênh này.
