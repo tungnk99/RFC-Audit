@@ -1,0 +1,13 @@
+id: masque.capsule.datagram_forward
+requirement_types: [C]
+rfc_refs: ["RFC9297§3.5"]
+checks_behavior: "DATAGRAM Capsule (type=0x00, context_id=0) -> chuyển tiếp UDP tới đích"
+variant_class: malformed_encoding
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3"}}
+  - {op: complete_handshake, args: {protocol: connect-udp}}
+  - {op: send_msg, args: {type: capsule, capsule_type: "$capsule.type", context_id: 0, payload: "rfcv-dgram-cap", truncate_bytes: 0, fin: false}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {capsule.type: from_variant}
+oracle: {pass: "forward_udp", fail: "dropped", error: "sanity_failed"}

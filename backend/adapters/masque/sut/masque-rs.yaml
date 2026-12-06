@@ -1,0 +1,14 @@
+implementation: masque-rs
+repo: https://github.com/Kotodian/masque-rs
+build:
+  steps:
+    - cargo build --release
+roles:
+  server:
+    cmd: "/sut/masque-server --config /sut/masque.toml --listen 127.0.0.1:{port} --cert /sut/cert.pem --key /sut/key.pem"
+lifecycle:
+  per_case_process: true
+  ready_check: {kind: udp_bound, port: "{port}", timeout_s: 5}
+  sanity_case: "masque:connect_udp_echo"
+  stop_signal: SIGTERM
+resources: {cpus: 1, memory: 512m, pids: 128, timeout_s: 60}

@@ -1,0 +1,7 @@
+requirement MASQUE-0005 from RFC9297§2.1.1#p2s3 modal MUST type B
+actor server
+state connected
+# SETTINGS_H3_DATAGRAM khác 0 và 1 phải đóng kết nối với H3_SETTINGS_ERROR (0x109).
+trigger receive(settings) where settings.h3_datagram > 1
+expect send_h3_error(h3_settings_error) then close within 2000ms
+variants boundary(settings.h3_datagram, 2), max(settings.h3_datagram), random(settings.h3_datagram, k=3, stratified), valid_random(settings.h3_datagram, k=2)

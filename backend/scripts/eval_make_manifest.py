@@ -1,7 +1,7 @@
 """Ghi eval_manifest: hash mọi đầu vào ảnh hưởng kết luận (thiết kế đánh giá, N1 và bước 2 của mục 9).
 
-    python scripts/eval_make_manifest.py          # in tổng hash, ghi eval/manifest/eval_manifest.json
-    python scripts/eval_make_manifest.py --check  # so với bản đã ghi; thoát 1 nếu có tệp đổi (tức là đã sửa sau khi chốt)
+python scripts/eval_make_manifest.py          # in tổng hash, ghi eval/manifest/eval_manifest.json
+python scripts/eval_make_manifest.py --check  # so với bản đã ghi; thoát 1 nếu có tệp đổi (tức là đã sửa sau khi chốt)
 """
 
 from __future__ import annotations
@@ -15,9 +15,16 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "eval" / "manifest" / "eval_manifest.json"
 GLOBS = [
-    "eval/config/**/*", "eval/dataset/**/*", "scripts/eval_*",
-    "adapters/**/*", "agents/**/*.md", "agents/**/*.yaml", "skills/**/*", "config/models.yaml",
-    "src/rfcv/domains/rfc_protocol/rules.py", "uv.lock",
+    "eval/config/**/*",
+    "eval/dataset/**/*",
+    "scripts/eval_*",
+    "adapters/**/*",
+    "agents/**/*.md",
+    "agents/**/*.yaml",
+    "skills/**/*",
+    "config/models.yaml",
+    "src/rfcv/domains/rfc_protocol/rules.py",
+    "uv.lock",
 ]
 
 
@@ -44,7 +51,9 @@ def main() -> int:
         print("khớp bản đã chốt" if not changed else f"{len(changed)} tệp khác bản đã chốt")
         return 1 if changed else 0
     OUT.parent.mkdir(parents=True, exist_ok=True)
-    OUT.write_text(json.dumps({"overall": overall, "files": files}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    OUT.write_text(
+        json.dumps({"overall": overall, "files": files}, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
     print(f"{len(files)} tệp, hash {overall}")
     return 0
 

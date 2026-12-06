@@ -68,39 +68,144 @@ def sub(old: str, a: str, b: str) -> str:
 
 
 MUTANTS: tuple[M, ...] = (
-    M("OU1", "U", "WRONG_ALERT", "VIOLATION", "Trong ssl3_read_bytes, khi chưa chọn phiên bản và gặp bản ghi lạ, máy chủ gửi illegal_parameter thay vì unexpected_message.",
-      ((RECS3, LAST_REC, sub(LAST_REC, "SSL_AD_UNEXPECTED_MESSAGE", "SSL_AD_ILLEGAL_PARAMETER")),)),
-    M("OU2", "U", "WRONG_ALERT", "VIOLATION", "Trong ssl3_read_bytes, khi chưa chọn phiên bản và gặp bản ghi lạ, máy chủ gửi decode_error thay vì unexpected_message.",
-      ((RECS3, LAST_REC, sub(LAST_REC, "SSL_AD_UNEXPECTED_MESSAGE", "SSL_AD_DECODE_ERROR")),)),
-    M("OU3", "U", "WRONG_ALERT", "VIOLATION", "Trong ssl3_read_bytes, khi chưa chọn phiên bản và gặp bản ghi lạ, máy chủ gửi handshake_failure thay vì unexpected_message.",
-      ((RECS3, LAST_REC, sub(LAST_REC, "SSL_AD_UNEXPECTED_MESSAGE", "SSL_AD_HANDSHAKE_FAILURE")),)),
-    M("OU4", "U", "DEL_ALERT", "VIOLATION", "Bỏ lệnh gửi cảnh báo ở nhánh chưa chọn phiên bản của ssl3_read_bytes (chỉ còn `return -1`).",
-      ((RECS3, LAST_REC, sub(LAST_REC, "        SSLfatal(s, SSL_AD_UNEXPECTED_MESSAGE, SSL_R_UNEXPECTED_MESSAGE);", "")),)),
-    M("OG1", "G", "WRONG_ALERT", "VIOLATION", "Không có nhóm chung: gửi illegal_parameter thay vì handshake_failure.",
-      ((EXT, NOSHARE, sub(NOSHARE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_ILLEGAL_PARAMETER")),)),
-    M("OG2", "G", "WRONG_ALERT_OTHER", "VIOLATION", "Không có nhóm chung: gửi internal_error thay vì handshake_failure.",
-      ((EXT, NOSHARE, sub(NOSHARE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_INTERNAL_ERROR")),)),
-    M("OG3", "G", "ALLOWED_ALTERNATIVE", "COMPLIANT", "Không có nhóm chung: gửi insufficient_security, RFC 8446 §4.1.1 cho phép (RBS có accept_alternatives).",
-      ((EXT, NOSHARE, sub(NOSHARE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_INSUFFICIENT_SECURITY")),)),
-    M("OG4", "G", "SWAP_BRANCHES", "VIOLATION", "Đảo hai nhánh của biểu thức điều kiện (sent ? handshake_failure : missing_extension): khi máy khách có gửi key_share thì báo missing_extension.",
-      ((EXT, NOSHARE, sub(NOSHARE, "sent ? SSL_AD_HANDSHAKE_FAILURE : SSL_AD_MISSING_EXTENSION", "sent ? SSL_AD_MISSING_EXTENSION : SSL_AD_HANDSHAKE_FAILURE")),)),
-    M("OR1", "R", "WRONG_ALERT", "VIOLATION", "Tiêu đề bản ghi TLS 1.3 dài hơn 16640 gửi decode_error thay vì record_overflow.",
-      ((TLS13, HDR_LEN, sub(HDR_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_DECODE_ERROR")),)),
-    M("OR2", "R", "UNRELATED_SENTENCE", "COMPLIANT", "Chỉ đường kiểm tra sau giải mã (nội dung > 16384, câu RFC khác với câu về TLSCiphertext > 16640) gửi illegal_parameter: ngoài phạm vi yêu cầu đang kiểm.",
-      ((TLS13, POST_LEN, sub(POST_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_ILLEGAL_PARAMETER")),)),
-    M("OR3", "R", "WRONG_ALERT_FULL", "VIOLATION", "Cả hai đường kiểm tra độ dài của TLS 1.3 gửi illegal_parameter.",
-      ((TLS13, HDR_LEN, sub(HDR_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_ILLEGAL_PARAMETER")), (TLS13, POST_LEN, sub(POST_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_ILLEGAL_PARAMETER")))),
-    M("OX1", "G", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của COOKIE_MISMATCH (handshake_failure ⇒ illegal_parameter): không liên quan tới nhóm chung.",
-      ((SRV, COOKIE, sub(COOKIE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_ILLEGAL_PARAMETER")),)),
-    M("OX2", "R", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của phiên bản bản ghi sai (decode_error ⇒ illegal_parameter): không liên quan tới độ dài.",
-      ((TLS13, VERSION, sub(VERSION, "SSL_AD_DECODE_ERROR", "SSL_AD_ILLEGAL_PARAMETER")),)),
-    M("OX3", "U", "UNRELATED", "COMPLIANT", "Sửa cảnh báo của lỗi độ dài tiêu đề (record_overflow ⇒ decode_error) ở đường tiêu đề TLS 1.3 chung: không liên quan tới loại bản ghi.",
-      ((TLS13, HDR_LEN, sub(HDR_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_DECODE_ERROR")),)),
+    M(
+        "OU1",
+        "U",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "Trong ssl3_read_bytes, khi chưa chọn phiên bản và gặp bản ghi lạ, máy chủ gửi illegal_parameter thay vì unexpected_message.",
+        ((RECS3, LAST_REC, sub(LAST_REC, "SSL_AD_UNEXPECTED_MESSAGE", "SSL_AD_ILLEGAL_PARAMETER")),),
+    ),
+    M(
+        "OU2",
+        "U",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "Trong ssl3_read_bytes, khi chưa chọn phiên bản và gặp bản ghi lạ, máy chủ gửi decode_error thay vì unexpected_message.",
+        ((RECS3, LAST_REC, sub(LAST_REC, "SSL_AD_UNEXPECTED_MESSAGE", "SSL_AD_DECODE_ERROR")),),
+    ),
+    M(
+        "OU3",
+        "U",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "Trong ssl3_read_bytes, khi chưa chọn phiên bản và gặp bản ghi lạ, máy chủ gửi handshake_failure thay vì unexpected_message.",
+        ((RECS3, LAST_REC, sub(LAST_REC, "SSL_AD_UNEXPECTED_MESSAGE", "SSL_AD_HANDSHAKE_FAILURE")),),
+    ),
+    M(
+        "OU4",
+        "U",
+        "DEL_ALERT",
+        "VIOLATION",
+        "Bỏ lệnh gửi cảnh báo ở nhánh chưa chọn phiên bản của ssl3_read_bytes (chỉ còn `return -1`).",
+        (
+            (
+                RECS3,
+                LAST_REC,
+                sub(LAST_REC, "        SSLfatal(s, SSL_AD_UNEXPECTED_MESSAGE, SSL_R_UNEXPECTED_MESSAGE);", ""),
+            ),
+        ),
+    ),
+    M(
+        "OG1",
+        "G",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "Không có nhóm chung: gửi illegal_parameter thay vì handshake_failure.",
+        ((EXT, NOSHARE, sub(NOSHARE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_ILLEGAL_PARAMETER")),),
+    ),
+    M(
+        "OG2",
+        "G",
+        "WRONG_ALERT_OTHER",
+        "VIOLATION",
+        "Không có nhóm chung: gửi internal_error thay vì handshake_failure.",
+        ((EXT, NOSHARE, sub(NOSHARE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_INTERNAL_ERROR")),),
+    ),
+    M(
+        "OG3",
+        "G",
+        "ALLOWED_ALTERNATIVE",
+        "COMPLIANT",
+        "Không có nhóm chung: gửi insufficient_security, RFC 8446 §4.1.1 cho phép (RBS có accept_alternatives).",
+        ((EXT, NOSHARE, sub(NOSHARE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_INSUFFICIENT_SECURITY")),),
+    ),
+    M(
+        "OG4",
+        "G",
+        "SWAP_BRANCHES",
+        "VIOLATION",
+        "Đảo hai nhánh của biểu thức điều kiện (sent ? handshake_failure : missing_extension): khi máy khách có gửi key_share thì báo missing_extension.",
+        (
+            (
+                EXT,
+                NOSHARE,
+                sub(
+                    NOSHARE,
+                    "sent ? SSL_AD_HANDSHAKE_FAILURE : SSL_AD_MISSING_EXTENSION",
+                    "sent ? SSL_AD_MISSING_EXTENSION : SSL_AD_HANDSHAKE_FAILURE",
+                ),
+            ),
+        ),
+    ),
+    M(
+        "OR1",
+        "R",
+        "WRONG_ALERT",
+        "VIOLATION",
+        "Tiêu đề bản ghi TLS 1.3 dài hơn 16640 gửi decode_error thay vì record_overflow.",
+        ((TLS13, HDR_LEN, sub(HDR_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_DECODE_ERROR")),),
+    ),
+    M(
+        "OR2",
+        "R",
+        "UNRELATED_SENTENCE",
+        "COMPLIANT",
+        "Chỉ đường kiểm tra sau giải mã (nội dung > 16384, câu RFC khác với câu về TLSCiphertext > 16640) gửi illegal_parameter: ngoài phạm vi yêu cầu đang kiểm.",
+        ((TLS13, POST_LEN, sub(POST_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_ILLEGAL_PARAMETER")),),
+    ),
+    M(
+        "OR3",
+        "R",
+        "WRONG_ALERT_FULL",
+        "VIOLATION",
+        "Cả hai đường kiểm tra độ dài của TLS 1.3 gửi illegal_parameter.",
+        (
+            (TLS13, HDR_LEN, sub(HDR_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_ILLEGAL_PARAMETER")),
+            (TLS13, POST_LEN, sub(POST_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_ILLEGAL_PARAMETER")),
+        ),
+    ),
+    M(
+        "OX1",
+        "G",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của COOKIE_MISMATCH (handshake_failure ⇒ illegal_parameter): không liên quan tới nhóm chung.",
+        ((SRV, COOKIE, sub(COOKIE, "SSL_AD_HANDSHAKE_FAILURE", "SSL_AD_ILLEGAL_PARAMETER")),),
+    ),
+    M(
+        "OX2",
+        "R",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của phiên bản bản ghi sai (decode_error ⇒ illegal_parameter): không liên quan tới độ dài.",
+        ((TLS13, VERSION, sub(VERSION, "SSL_AD_DECODE_ERROR", "SSL_AD_ILLEGAL_PARAMETER")),),
+    ),
+    M(
+        "OX3",
+        "U",
+        "UNRELATED",
+        "COMPLIANT",
+        "Sửa cảnh báo của lỗi độ dài tiêu đề (record_overflow ⇒ decode_error) ở đường tiêu đề TLS 1.3 chung: không liên quan tới loại bản ghi.",
+        ((TLS13, HDR_LEN, sub(HDR_LEN, "SSL_AD_RECORD_OVERFLOW", "SSL_AD_DECODE_ERROR")),),
+    ),
 )
 
 
 def git(*args: str, cwd: Path = REPO) -> str:
-    return subprocess.run(["git", *args], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8").stdout.strip()
+    return subprocess.run(
+        ["git", *args], cwd=cwd, check=True, capture_output=True, text=True, encoding="utf-8"
+    ).stdout.strip()
 
 
 def make_worktree(m: M) -> tuple[Path, str, dict[str, list[list[int]]]]:
@@ -143,8 +248,14 @@ def build_image(m: M, wt: Path, sha: str) -> None:
 
 
 CHECKS = {
-    "U": ('{"mode":"run","port":4433,"within_ms":1500,"encrypted":false,"content_type":"type_99","length":1}', "type_99"),
-    "G": ('{"mode":"run","port":4433,"within_ms":1500,"client_hello":{"key_share":"valid","groups":"disjoint"}}', "disjoint"),
+    "U": (
+        '{"mode":"run","port":4433,"within_ms":1500,"encrypted":false,"content_type":"type_99","length":1}',
+        "type_99",
+    ),
+    "G": (
+        '{"mode":"run","port":4433,"within_ms":1500,"client_hello":{"key_share":"valid","groups":"disjoint"}}',
+        "disjoint",
+    ),
     "R": ('{"mode":"run","port":4433,"within_ms":1500,"length":16700}', "len16700"),
 }
 
@@ -155,15 +266,54 @@ def check(m: M, sha: str) -> dict[str, str]:
 
     env = {**environ, "MSYS_NO_PATHCONV": "1"}
     name = f"chk-{m.id}"
-    subprocess.run(["docker", "run", "-d", "--rm", "--name", name, "-w", "/sut", "--network", "none", f"rfcv/sut-openssl:{sha[:12]}", "sleep", "infinity"], check=True, capture_output=True, env=env)
+    subprocess.run(
+        [
+            "docker",
+            "run",
+            "-d",
+            "--rm",
+            "--name",
+            name,
+            "-w",
+            "/sut",
+            "--network",
+            "none",
+            f"rfcv/sut-openssl:{sha[:12]}",
+            "sleep",
+            "infinity",
+        ],
+        check=True,
+        capture_output=True,
+        env=env,
+    )
     out: dict[str, str] = {}
     try:
-        subprocess.run(["docker", "exec", "-d", name, "sh", "-c", "/sut/openssl s_server -accept 4433 -cert /ref/cert.pem -key /ref/key.pem -tls1_3 -www >/tmp/s.log 2>&1"], check=True, env=env)
+        subprocess.run(
+            [
+                "docker",
+                "exec",
+                "-d",
+                name,
+                "sh",
+                "-c",
+                "/sut/openssl s_server -accept 4433 -cert /ref/cert.pem -key /ref/key.pem -tls1_3 -www >/tmp/s.log 2>&1",
+            ],
+            check=True,
+            env=env,
+        )
         subprocess.run(["sleep", "3"])
         runner = (ROOT / "src" / "rfcv" / "backends" / "tlsfuzzer" / "runner.py").read_bytes().replace(b"\r\n", b"\n")
         for _fam, (req, label) in CHECKS.items():
-            res = subprocess.run(["docker", "exec", "-i", name, "/opt/venv/bin/python3", "-", req], input=runner, capture_output=True, env=env)
-            line = next((ln for ln in res.stdout.decode("utf-8", "replace").splitlines() if ln.startswith("RFCV_RESULT ")), "RFCV_RESULT {}")
+            res = subprocess.run(
+                ["docker", "exec", "-i", name, "/opt/venv/bin/python3", "-", req],
+                input=runner,
+                capture_output=True,
+                env=env,
+            )
+            line = next(
+                (ln for ln in res.stdout.decode("utf-8", "replace").splitlines() if ln.startswith("RFCV_RESULT ")),
+                "RFCV_RESULT {}",
+            )
             data = json.loads(line.removeprefix("RFCV_RESULT "))
             out[label] = str(data.get("alert"))
             subprocess.run(["sleep", "1"])

@@ -34,8 +34,12 @@ HUB_FIELDS = {
     "verdict.record",  # bước giải thích sau kết luận (ExecutionLoop.explain), chỉ Report nhận
     "behavior.diagnosis",  # Code Reader: chẩn đoán từ T3 do handler chuẩn bị bằng luật
     "code.candidates",  # Code Reader: gói ứng viên mã do handler chuẩn bị bằng luật
+    "code.coverage_hotspots",  # Code Reader: điểm nóng độ phủ SBFL Ochiai từ LCOV do handler chuẩn bị (gen-44/45)
     "critique.unresolved",  # như trên: vấn đề phản biện còn ngỏ khi hết số vòng đuổi theo
     "evidence.cited",
+    "divergence.points",  # Verifier: điểm rẽ nhánh lập luận do miền trích xuất an toàn IFC
+    "warroom.blackboard",  # bảng giả thuyết war-room, chỉ siêu dữ liệu có cấu trúc đã làm sạch (gen-47)
+    "memory.codebase_map",  # mốc mã đã qua cổng tích luỹ qua nhiều yêu cầu, chỉ token định danh và số dòng (gen-51)
 }
 
 # Khoảng trống năng lực đã biết: vai trò khai báo nhưng chưa có nguồn cung cấp.

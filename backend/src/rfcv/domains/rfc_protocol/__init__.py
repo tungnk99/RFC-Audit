@@ -26,7 +26,12 @@ TOOLS = (
     ToolDescriptor("verdict.read"),
     ToolDescriptor("tester.list_examples"),
     ToolDescriptor("tester.run_scenario", Effect.SANDBOXED_RUN),
+    ToolDescriptor("tester.validate_scenario"),
+    ToolDescriptor("tester.inspect_dsl"),
+    ToolDescriptor("tester.synthesize_draft"),
     ToolDescriptor("locator.suggest", Effect.READ, reads_untrusted=True),
+    ToolDescriptor("coverage.hotspots", Effect.READ, reads_untrusted=True),
+    ToolDescriptor("code.call_chain", Effect.READ, reads_untrusted=True),
 )
 
 

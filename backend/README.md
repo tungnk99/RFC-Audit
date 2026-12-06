@@ -129,8 +129,8 @@ Phép thử tổng quát: [tests/toy_domain.py](tests/toy_domain.py) là một m
 | Ca K3 chạy trọn luồng qua `build_runtime`, LLM thay bằng kịch bản | ✅ ra VIOLATION (V2) |
 | Miền thứ hai làm phép thử tổng quát | ✅ |
 | Chạy với LLM thật (DeepSeek `deepseek-flash`; SUT, backend kiểm thử và mã nguồn **giả**) | ✅ đã thử đầu-cuối 2026-10-22: bản lỗi ra `VIOLATION` (V2), bản đúng ra `COMPLIANT` (V5, LINKED). Còn vấn đề về độ tin cậy và chi phí, xem [sổ theo dõi](../docs/05_project/improvement_log.md) |
-| **Chạy trên bản triển khai thật (wolfSSL)** | ⏳ chưa: thiếu backend kiểm thử thật và bộ chạy SUT. Chưa có số liệu thực nghiệm nào |
-| Chỉ mục mã tree-sitter → SQLite (C, Rust, Go), bản sao phạm vi tại commit, bộ chạy lệnh trong container, `locator.suggest`, MAP_COMPONENTS | ✅ cài đặt (`rfcv.codeindex`); ⏳ chưa chạy trên wolfSSL thật |
+| **Chạy trên bản triển khai thật (wolfSSL)** | ✅ đã chạy trong Docker (`DockerSutLauncher`, `TlsfuzzerBackend`, LCOV thật); số liệu ở `docs/04_evaluation/`. Lưu ý: lỗi thật còn ít, phần lớn là đột biến tự tạo |
+| Chỉ mục mã tree-sitter → SQLite (C, Rust, Go), bản sao phạm vi tại commit, bộ chạy lệnh trong container, `locator.suggest`, MAP_COMPONENTS | ✅ cài đặt (`rfcv.codeindex`) và đã chạy trên wolfSSL, OpenSSL thật |
 | `DockerSutLauncher`, `TlsfuzzerBackend.run/sanity` | ⏳ |
 | Output gate, agent Report, bộ dựng báo cáo (`ui/report.py`: JSON, HTML, SARIF) | ✅ cài đặt và kiểm thử (`test_output_gate.py`, `test_report.py`) |
 | Handler STATIC_QUERY; RFC Analyst hai luồng | ⏳ |
@@ -155,4 +155,4 @@ rfcv code tools --role code_reader
 Khi phát triển không có Docker: `pip install -e '.[codeindex]'`, `--code-index treesitter-local`, và
 `RFCV_ALLOW_UNSANDBOXED_EXECUTOR=1 … --executor local-unsandboxed` (chạy lệnh trên máy, không thoả Bảng 6).
 
-Mốc G1 (cuối tháng 11): ca K3 trọn luồng với wolfSSL và LLM thật. Thứ tự làm: backend + bộ chạy SUT → chỉ mục tree-sitter → chạy thử với LLM thật.
+Mốc G1 (cuối tháng 11): ca K3 trọn luồng với wolfSSL và LLM thật, đã đạt (xem `docs/04_evaluation/`).

@@ -1,0 +1,7 @@
+requirement MASQUE-0003 from RFC9297§3.3#p3s1 modal MUST type C
+actor server
+state tunnel_open
+# Capsule cuối bị cắt cụt khi nhận FIN phải được xử lý như thông điệp HTTP sai định dạng (H3_MESSAGE_ERROR).
+trigger receive(capsule) where capsule.type == 0
+expect send_h3_error(h3_message_error) within 2000ms
+variants boundary(capsule.type, 0)

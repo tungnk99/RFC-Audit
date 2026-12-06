@@ -29,6 +29,7 @@ BACKENDS = {
     "h2spec": ("http2", "H2specBackend"),
     "aioquic": ("quic", "AioquicBackend"),
     "asyncssh": ("ssh", "AsyncsshBackend"),
+    "masque": ("masque", "MasqueBackend"),
 }
 
 

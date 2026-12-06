@@ -1,0 +1,12 @@
+id: masque.header.forbidden_content_type
+requirement_types: [C]
+rfc_refs: ["RFC9297§3.2"]
+checks_behavior: "CONNECT-UDP mang Content-Type bị cấm với Capsule Protocol -> từ chối 4xx"
+variant_class: malformed_encoding
+runner: masque
+steps:
+  - {op: connect, args: {alpn: "h3"}}
+  - {op: send_msg, args: {type: connect_udp, method: CONNECT, protocol: connect-udp, target_host: "127.0.0.1", target_port: "echo", content_type: "text/plain"}}
+  - {op: expect, args: {within_ms: 2000}}
+bindings: {header.content_type_present: from_variant}
+oracle: {pass: "4xx response", fail: "2xx response", error: "sanity_failed"}

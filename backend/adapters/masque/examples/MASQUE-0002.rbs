@@ -1,0 +1,8 @@
+requirement MASQUE-0002 from RFC9297§3.2#p11s1 modal MUST type C
+actor server
+state tunnel_open
+# Capsule có loại không xác định (ví dụ mã GREASE 0x17 = 23) phải được bỏ qua im lặng và giữ nguyên đường hầm.
+trigger receive(capsule) where capsule.type == 23
+expect tunnel_alive within 2000ms
+forbid close
+variants boundary(capsule.type, 23)

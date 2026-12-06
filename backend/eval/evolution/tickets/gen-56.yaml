@@ -1,0 +1,34 @@
+generation: gen-56
+level: L5
+operator: ADD_ORG_PATTERN
+target: backend/src/rfcv/core/execution_loop.py (_run_strategist), backend/agents/code_reader/handler.py (strategist_config), backend/tests/test_agent_tournament.py
+contribution_type: "Mô hình tổ chức thứ 5 — Audit Strategist (Chiến lược gia kiểm toán: tùy cơ chọn đội hình 1/2/3 mũi + Mũi tinh nhuệ Hiệp 2 qua RFCV_ORG_MODE=strategist)"
+capability_rung: "bậc 5 (chọn đội hình động tri_front_assault/dual_pincer, lần đầu kích hoạt code.call_chain thật trên OU4, 3/3 Verdict & 3/3 leak_scan clean)"
+summary: >
+  Thiết kế kiến trúc (Antigravity) và giao `claude.cmd` triển khai mô hình tổ chức tùy chọn `RFCV_ORG_MODE=strategist`
+  (giữ nguyên mặc định `debate` và đã tạo nhánh dự phòng `backup/v3.1-best` trước khi làm; 26/26 focused tests,
+  862/862 non-doc tests PASS, 0 lỗi pyright/ruff, 6/6 import-linter contracts KEPT):
+  (1) Chọn đội hình động 0-token (`single_strike` 1 mũi khi có LCOV/memory rõ, `dual_pincer` 2 mũi, `tri_front_assault` 3 mũi gồm
+  `vanguard_alert_hunter`, `flank_early_entry`, `deep_callchain_scout`);
+  (2) Nếu Hiệp 1 chưa có nhánh thắng sạch cờ, tung Hiệp 2 `strategist_finisher` kèm sa bàn IFC `DERIVED` (`strategist_sitrep` + `forbidden_failed_sites`),
+  có lớp bảo vệ không cho Hiệp 2 hạ chất lượng kết quả sạch của Hiệp 1.
+  Đánh giá sống trên Docker trên 3 ca cực khó (`OU4`, `S4`, `Q1`):
+  - 3/3 `Verdict VIOLATION (V2)` và 3/3 `leak_scan.clean = True` (0 leaks).
+  - `OU4`: chọn `tri_front_assault` (3 mũi + Hiệp 2, 62s) và lần đầu tiên kích hoạt gọi thật `code.call_chain` (`1` lần);
+    nhưng `strategist_finisher` vẫn nộp lại `tls13_validate_record_header` do `forbidden_failed_sites` mới nhắc ở mức prompt.
+  - `Q1`: chọn `dual_pincer` + Hiệp 2 (`finisher_won=True`), nhưng ngân sách 85k–100k/mũi Hiệp 1 bị thiếu khiến 2 mũi đầu `NO_OUTPUT`.
+  - `S4`: `tri_front_assault` + Hiệp 2, cả 4 mũi `NO_OUTPUT` do ngân sách hẹp.
+  Rút ra 2 bài học định lượng rõ ràng nếu muốn tối ưu tiếp `strategist`: chặn cứng `forbidden_failed_sites` trong `precheck` và giữ ngân sách ≥120k/mũi.
+motivation: >
+  Thử nghiệm mô hình đánh trận linh hoạt (Audit Strategist tự điều động 1/2/3 mũi + Hiệp 2 khai thác điểm mù)
+  theo ý tưởng người dùng và đo trực tiếp trên các ca khó nhất của bộ benchmark.
+invariants_touched: []
+metrics_before:
+  org_patterns_supported: 4
+  live_call_chain_invocations: 0
+metrics_after:
+  org_patterns_supported: 5
+  live_call_chain_invocations_on_ou4: 1
+  hard_3_verdict_accuracy: 1.0
+  hard_3_leak_scan_clean: 1.0
+  hard_3_strict_rate: 0.0

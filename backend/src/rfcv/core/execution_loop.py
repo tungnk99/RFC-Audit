@@ -17,20 +17,25 @@ from __future__ import annotations
 import asyncio
 import dataclasses
 import json
+import os
 import time
 from collections.abc import Callable, Hashable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import Any, Protocol
+from pathlib import Path
+from typing import Any, Protocol, cast
 
 from pydantic import BaseModel
 
 from rfcv.agents.schemas import Critique, Explanation, PlanAction, TaskSpec
 from rfcv.core.advisor import adherence, advise, situation_from_context
+from rfcv.core.blackboard import HypothesisBoard
 from rfcv.core.budget import BudgetTracker, LoopDetector, RequirementBudget
 from rfcv.core.context_builder import ContextBuilder, summarize_evidence, to_jsonable
 from rfcv.core.envelope import Envelope, EnvelopeFactory, MessageKind
+from rfcv.core.episodic_memory import EpisodicMemory
 from rfcv.core.ifc import Labeled, TrustLabel
 from rfcv.core.policy import PolicyStore
+from rfcv.core.reflexion import FailureKind, ReflexionMemory
 from rfcv.core.runner import RoleOutcome, RoleRunner
 from rfcv.evidence.models import Evidence
 from rfcv.evidence.repository import EvidenceRepository, TraceSink
@@ -51,6 +56,7 @@ from rfcv.spi import LoopPolicy, TaskDefinition
 HUB = "execution_loop"
 MAX_LOGGED_OUTPUT_CHARS = 6000
 PRIOR_FINDINGS = 2  # số bằng chứng gần nhất cấp cho `task.prior_findings`
+CONSENSUS_LINE_SLACK = 5  # hai khoảng dòng cách nhau không quá chừng này vẫn coi là cùng một vị trí
 
 
 def _clip(value: Any) -> Any:
@@ -65,6 +71,40 @@ def _evidence_count(_report: SufficiencyReport, count: int) -> Hashable:
     return count
 
 
+def _same_site(a: BaseModel | None, b: BaseModel | None) -> bool:
+    """Tiêu chí đồng thuận trung lập miền: cùng `file` và hai khoảng `line_start..line_end` chồng hoặc gần nhau."""
+    file_a: Any = getattr(a, "file", None)
+    if not file_a or file_a != getattr(b, "file", None):
+        return False
+    start_a: Any = getattr(a, "line_start", None)
+    end_a: Any = getattr(a, "line_end", None)
+    start_b: Any = getattr(b, "line_start", None)
+    end_b: Any = getattr(b, "line_end", None)
+    if not all(isinstance(n, int) for n in (start_a, end_a, start_b, end_b)):
+        return False
+    return start_a <= end_b + CONSENSUS_LINE_SLACK and start_b <= end_a + CONSENSUS_LINE_SLACK
+
+
+def _audit_row(summary: Mapping[str, Any], index: int) -> Mapping[str, Any]:
+    """Hàng kiểm toán thứ `index` trong `summary["branches"]` của trọng tài; rỗng nếu miền không cấp."""
+    rows: Any = summary.get("branches")
+    if not isinstance(rows, list) or index >= len(cast("list[Any]", rows)):
+        return {}
+    row = cast("list[Any]", rows)[index]
+    return cast("Mapping[str, Any]", row) if isinstance(row, Mapping) else {}
+
+
+def _degrades(challenger: Mapping[str, Any], incumbent: Mapping[str, Any]) -> bool:
+    """Thay `incumbent` (đã qua cổng) bằng `challenger` có làm kết quả kém đi không: bị bác, hoặc mang cờ xấu mà
+    `incumbent` không có. `incumbent` chưa qua cổng thì không có gì để bảo vệ. Cờ vắng mặt nghĩa là miền không đo."""
+    if incumbent.get("accepted") is not True:
+        return False
+    if challenger.get("accepted") is False:
+        return True
+    bad = (("wrong_dir", True), ("wrong_stage", True), ("executed_in_fail", False), ("has_mismatch", False))
+    return any(challenger.get(flag) is value and incumbent.get(flag) is not value for flag, value in bad)
+
+
 @dataclass
 class Investigation:
     requirement: RequirementView
@@ -75,6 +115,8 @@ class Investigation:
     feasible: dict[str, bool] = field(default_factory=lambda: {"T1": True, "T2": True, "T3": True})
     # Trạng thái riêng của miền cho handler (ví dụ oracle đã biên dịch); lõi không đọc.
     domain_state: dict[str, Any] = field(default_factory=dict[str, Any])
+    # War-room (gen-47): giả thuyết có cấu trúc các handler chia sẻ trong phạm vi yêu cầu này; không phải bằng chứng.
+    blackboard: HypothesisBoard = field(default_factory=HypothesisBoard)
 
 
 class TaskHandler(Protocol):
@@ -108,6 +150,27 @@ def missing_json(report: SufficiencyReport, feasible: Mapping[str, bool]) -> lis
     ]
 
 
+class _PlanGate:
+    """Chặn Planner trả `action='dispatch'` với `tasks=[]` (đo: model cỡ nhỏ/nhanh có thể trả dispatch rỗng rồi lặp tới hết ngân sách)."""
+
+    def precheck(self, inv: Investigation, output: Any, session: Any) -> Sequence[str]:
+        if not isinstance(output, PlanAction):
+            return ()
+        if output.action == "dispatch" and not output.tasks:
+            return (
+                "EMPTY_DISPATCH_TASKS: action='dispatch' bắt buộc phải điền mảng `tasks` (1–2 phần tử), "
+                'mỗi phần tử gồm `{"task_type": ..., "target_role": ..., "params": {...}}`',
+            )
+        if output.action == "stop" and output.tasks:
+            return ("STOP_WITH_TASKS: action='stop' phải để tasks=[]",)
+        return ()
+
+    async def handle(
+        self, inv: Investigation, task: TaskSpec, output: BaseModel | None, session: ToolSession, msg_id: str
+    ) -> int:
+        return 0
+
+
 class _ExplanationGate:
     """Cho `_run_role` dùng Output gate như cổng của handler: kiểm đầu ra khi agent vừa trả để agent làm lại trong ngân sách."""
 
@@ -118,7 +181,76 @@ class _ExplanationGate:
     def precheck(self, inv: Investigation, output: Any, session: Any) -> Sequence[str]:
         if not isinstance(output, Explanation):
             return ()
-        return check_explanation(output, self._verdict, self._evidence)
+        errors = list(check_explanation(output, self._verdict, self._evidence))
+        errors.extend(self._check_reaction_consistency(inv, output))
+        return errors
+
+    def _check_reaction_consistency(self, inv: Investigation, output: Explanation) -> list[str]:
+        """gen-36 (L3 ADD_STEP): Kiểm chứng tất định chiều mã phản ứng trong Explanation khi VIOLATION do sai mã (chặn lỗi đảo ngược R9)."""
+        if self._verdict.label.value != "VIOLATION":
+            return []
+        rbs_lbl = inv.context.get("requirement.rbs")
+        rbs_val = rbs_lbl.value if rbs_lbl is not None else None
+        expected: str | None = None
+        if isinstance(rbs_val, Mapping):
+            rbs_map = cast("Mapping[str, Any]", rbs_val)
+            for call in cast("Sequence[Any]", rbs_map.get("expect") or ()):
+                if isinstance(call, Mapping):
+                    call_map = cast("Mapping[str, Any]", call)
+                    cname = str(call_map.get("name", ""))
+                    cargs = cast("Sequence[Any]", call_map.get("args") or ())
+                    if cargs and cname.startswith(("send_", "respond")):
+                        expected = str(cargs[0]).strip().lower()
+                        break
+        if not expected:
+            return []
+        non_err = {"", "none", "noerror", "no_error"}
+        observed: set[str] = set()
+        for ev in self._evidence:
+            if str(ev.tier) != "T3":
+                continue
+            p: Any = ev.payload
+            if isinstance(p, Mapping):
+                pmap = cast("Mapping[str, Any]", p)
+                side: Any = pmap.get("side")
+                outcome: Any = pmap.get("outcome")
+                obs_map: Any = pmap.get("observed")
+            else:
+                side = getattr(p, "side", None)
+                outcome = getattr(p, "outcome", None)
+                obs_map = getattr(p, "observed", None)
+            outcome_val: Any = getattr(outcome, "value", outcome)
+            if str(side) == "trigger" and str(outcome_val) == "FAIL" and isinstance(obs_map, Mapping):
+                obs_dict = cast("Mapping[str, Any]", obs_map)
+                code = str(obs_dict.get("alert", "")).strip().lower()
+                if code not in non_err and code != expected:
+                    observed.add(code)
+        if not observed:
+            return []
+        text_low = output.text.lower()
+        obs_sorted = sorted(observed)
+        errs: list[str] = []
+        if expected not in text_low or not any(o in text_low for o in obs_sorted):
+            errs.append(
+                f"ALERT_PAIR_MISSING: giải thích VIOLATION sai mã phản ứng phải nêu rõ cả mã yêu cầu `{expected}` "
+                f"lẫn mã SUT thực sự phát (`{', '.join(obs_sorted)}`)."
+            )
+            return errs
+        import re
+
+        for obs in obs_sorted:
+            inv_pat = re.compile(
+                rf"(?:^|[\s,:(])(?:yêu cầu|đòi hỏi|phải gửi|expects?|must send|should send)\b"
+                rf"(?:(?!(?:nhưng|tuy nhiên|còn|thay vì|\bbut\b|instead))[^{{.;\n}}]){{0,45}}\b{re.escape(obs)}\b"
+            )
+            for m in inv_pat.finditer(text_low):
+                if expected not in m.group(0):
+                    errs.append(
+                        f"ALERT_DIRECTION_INVERTED: giải thích đang đảo ngược chiều mã phản ứng — "
+                        f"RFC yêu cầu `{expected}`, còn SUT thực tế phát `{obs}`."
+                    )
+                    break
+        return errs
 
     async def handle(self, inv: Investigation, task: Any, output: Any, session: Any, msg_id: str) -> int:
         return 0  # giải thích không ghi bằng chứng; `_run_role` chỉ gọi khi có nhiệm vụ, mà bước này không có
@@ -140,12 +272,18 @@ class ExecutionLoop:
         rules: RuleSet | None = None,
         loop_detector: Callable[[], LoopDetector] | None = None,
         progress_of: Callable[[SufficiencyReport, int], Hashable] | None = None,
+        extra_shared_context: Callable[
+            [SufficiencyReport, Sequence[Evidence], Investigation], Mapping[str, Labeled[Any]]
+        ]
+        | None = None,
         scripted_plans: bool = False,
         audit_skips_critique: bool = False,
+        planner_llm_fallback: bool = False,
     ) -> None:
         reg = current_registry()
         self._scripted_plans = scripted_plans
         self._audit_skips_critique = audit_skips_critique
+        self._planner_llm_fallback = planner_llm_fallback
         self.run_id = run_id
         self._runner = runner
         self._policy = policy
@@ -161,9 +299,18 @@ class ExecutionLoop:
         self._rules = rules if rules is not None else reg.default_rule_set()
         self._new_loop_detector = loop_detector or LoopDetector
         self._progress_of: Callable[[SufficiencyReport, int], Hashable] = progress_of or _evidence_count
+        self._extra_shared_context = extra_shared_context
+        self.reflexion = ReflexionMemory()
+        # Khác reflexion: sống qua nhiều yêu cầu của cùng lần chạy; chỉ nối qua nhiều lần chạy khi đặt biến môi trường.
+        self.episodic_memory = EpisodicMemory()
+        memory_path = os.environ.get("RFCV_EPISODIC_MEMORY_PATH")
+        self._episodic_memory_path = Path(memory_path) if memory_path else None
+        if self._episodic_memory_path is not None:
+            self.episodic_memory.load(self._episodic_memory_path)
 
     async def investigate(self, inv: Investigation) -> VerdictRecord:
         req = inv.requirement
+        inv.domain_state["_episodic_memory"] = self.episodic_memory  # handler ghi mốc mà không cần biết hub
         tracker = BudgetTracker(self._budget)
         loops = self._new_loop_detector()
         history: list[dict[str, Any]] = []
@@ -321,6 +468,7 @@ class ExecutionLoop:
                 if (
                     t.task_type == self._loop.critique_task
                     and outcome is not None
+                    and outcome.failure is None
                     and isinstance(outcome.output, Critique)
                 ):
                     critique = outcome.output
@@ -330,6 +478,15 @@ class ExecutionLoop:
                     issues = [i for i in raw_issues if not (i.evidence_id and i.evidence_id in ignored)]
                     critique = critique.model_copy(update={"issues": issues})  # Planner chỉ thấy vấn đề đáng đuổi theo
                     unresolved = [{"kind": str(i.kind), "evidence_id": i.evidence_id} for i in issues]
+                    if issues:
+                        self.reflexion.record(
+                            req.requirement_id,
+                            round=tracker.rounds,
+                            role=t.target_role,
+                            task_type=t.task_type,
+                            kind=FailureKind.CRITIQUE_ISSUE,
+                            codes=tuple(str(i.kind) for i in issues),
+                        )
                     if needs_critique and not issues:
                         critiqued_clean = True
                     # Verifier chỉ được dẫn bằng chứng có thật (VF-6): mã không có trong kho là bịa, ghi lại để đo.
@@ -359,6 +516,16 @@ class ExecutionLoop:
         final = decide(req, self._store.for_requirement(req.requirement_id), stop, self._rules)
         self._store.record_verdict(req.requirement_id, final.to_json())
         self._log("verdict", final.to_json(), req.requirement_id, round=tracker.rounds)
+        if self._episodic_memory_path is not None:
+            try:
+                self.episodic_memory.save(self._episodic_memory_path)
+            except OSError as exc:  # bộ nhớ chỉ là gợi ý: lỗi ghi không được làm mất kết luận đã chốt
+                self._log(
+                    "episodic_memory_save_failed",
+                    {"error": type(exc).__name__},
+                    req.requirement_id,
+                    round=tracker.rounds,
+                )
         return final
 
     async def explain(self, inv: Investigation, verdict: VerdictRecord) -> Explanation | None:
@@ -380,7 +547,8 @@ class ExecutionLoop:
             **{name: value for name, value in inv.context.items() if name.startswith("rfc.")},
             "verdict.record": Labeled(verdict.to_json(), TrustLabel.DERIVED),
             "critique.unresolved": Labeled(self._unresolved.get(req_id, []), TrustLabel.DERIVED),
-            "evidence.cited": summarize_evidence(basis, inv.vocabulary_terms, {e.evidence_id for e in basis}),
+            # Gộp các T3 PASS thường để giảm mạnh token Report (~34k → ~4k) mà vẫn giữ đủ evidence_ids đại diện cho Output gate.
+            "evidence.cited": summarize_evidence(basis, inv.vocabulary_terms, max_folded_items=3),
         }
         gate = _ExplanationGate(verdict, evidence)
         outcome, _ = await self._run_role(
@@ -452,8 +620,24 @@ class ExecutionLoop:
             )
             self._log_plan_context(available, scripted, req.requirement_id, round=tracker.rounds)
             return scripted
+        if self._scripted_plans and not self._planner_llm_fallback and any(h.get("failure") for h in history):
+            # gen-34 (L4 REMOVE_AGENT): Planner LLM là gen lặn (100% output=null trên held-out sau lỗi tác vụ).
+            # Khi một tác vụ đã hỏng trong chế độ sổ tay, dừng sạch thay vì đốt ngân sách gọi Planner LLM.
+            stop_plan = PlanAction(action="stop", tasks=[], rationale_code="playbook_no_further_rule")
+            self._log(
+                "plan",
+                {**stop_plan.model_dump(mode="json"), "source": "playbook_stop", "planner_llm_skipped": True},
+                req.requirement_id,
+                round=tracker.rounds,
+            )
+            return stop_plan
         outcome, _ = await self._run_role(
-            self._loop.planner_role, inv, {"evidence_count": evidence_count}, available, tracker
+            self._loop.planner_role,
+            inv,
+            {"evidence_count": evidence_count},
+            available,
+            tracker,
+            handler=_PlanGate(),
         )
         if outcome.output is None or not isinstance(outcome.output, PlanAction):
             return None
@@ -519,25 +703,33 @@ class ExecutionLoop:
             round=round,
         )
 
-    @staticmethod
     def _shared_context(
-        report: SufficiencyReport, evidence: Sequence[Evidence], inv: Investigation
+        self, report: SufficiencyReport, evidence: Sequence[Evidence], inv: Investigation
     ) -> dict[str, Labeled[Any]]:
         """Trạng thái điều tra hub cấp; mỗi vai trò chỉ nhận trường nó khai báo trong role.yaml.
 
         evidence.summary     bằng chứng đã có, đã tóm tắt an toàn (Planner, Verifier);
         verdict.sufficiency  báo cáo độ đủ đầy đủ, kèm feasible (Planner, Verifier);
-        verdict.missing      chỉ phần còn thiếu, không lộ bằng chứng hay nhãn tạm (Test).
+        verdict.missing      chỉ phần còn thiếu, không lộ bằng chứng hay nhãn tạm (Test);
+        warroom.blackboard   giả thuyết có cấu trúc đã làm sạch; DERIVED vì bảng không chở mã nguồn hay văn xuôi;
+        memory.codebase_map  mốc mã đã qua cổng ở các yêu cầu trước, chỉ token định danh và số dòng (Code Reader).
         """
         # Bằng chứng được nhãn tạm hay xung đột trích dẫn giữ hàng riêng; phần còn lại có thể được gộp (BL-12).
         cited = {i for c in report.conflicts for i in c.evidence_ids}
         if report.provisional is not None:
             cited |= set(report.provisional.evidence_ids)
-        return {
+        out: dict[str, Labeled[Any]] = {
             "evidence.summary": summarize_evidence(evidence, inv.vocabulary_terms, cited),
             "verdict.sufficiency": Labeled(report_json(report, inv.feasible), TrustLabel.DERIVED),
             "verdict.missing": Labeled(missing_json(report, inv.feasible), TrustLabel.DERIVED),
+            "warroom.blackboard": Labeled(inv.blackboard.snapshot(), TrustLabel.DERIVED),
+            "memory.codebase_map": Labeled(
+                self.episodic_memory.snapshot(rtype=inv.requirement.rtype), TrustLabel.DERIVED
+            ),
         }
+        if self._extra_shared_context is not None:
+            out.update(self._extra_shared_context(report, evidence, inv))
+        return out
 
     def _task_valid(self, task: TaskSpec, requirement_id: str, round: int) -> bool:
         definition = self._tasks.get(task.task_type)
@@ -603,10 +795,447 @@ class ExecutionLoop:
         if enrich is not None:
             extra, seed_shown = await enrich(inv, task)
             available = {**available, **extra}
+        # Handler có thể kích hoạt mô hình Chiến lược gia (1–3 mũi chọn theo tình huống + mũi kết liễu khi cần),
+        # Tranh biện (hai điều tra viên độc lập + trọng tài mù khi bất đồng),
+        # Phản biện ngang hàng (Peer Review: Investigator -> Skeptic Reviewer)
+        # hoặc Giải đấu đa giả thuyết song song (Tournament: Best-of-K).
+        strategist_fn: Any = getattr(handler, "strategist_config", None)
+        debate_fn: Any = getattr(handler, "debate_config", None)
+        peer_review_fn: Any = getattr(handler, "peer_review_config", None)
+        branches_fn: Any = getattr(handler, "branches", None)
+        select_fn: Any = getattr(handler, "select_branch", None)
+        strategist_cfg: Mapping[str, Any] | None = strategist_fn(inv, task) if strategist_fn is not None else None
+        if strategist_cfg is not None and select_fn is not None:
+            return await self._run_strategist(
+                role,
+                inv,
+                body,
+                available,
+                tracker,
+                handler=handler,
+                task=task,
+                seed_shown=seed_shown,
+                strategist_cfg=strategist_cfg,
+                select_fn=select_fn,
+            )
+        debate_cfg: Mapping[str, Any] | None = debate_fn(inv, task) if debate_fn is not None else None
+        if debate_cfg is not None and select_fn is not None:
+            return await self._run_debate(
+                role,
+                inv,
+                body,
+                available,
+                tracker,
+                handler=handler,
+                task=task,
+                seed_shown=seed_shown,
+                debate_cfg=debate_cfg,
+                select_fn=select_fn,
+            )
+        peer_cfg: Mapping[str, Any] | None = peer_review_fn(inv, task) if peer_review_fn is not None else None
+        if peer_cfg is not None and select_fn is not None:
+            return await self._run_peer_review(
+                role,
+                inv,
+                body,
+                available,
+                tracker,
+                handler=handler,
+                task=task,
+                seed_shown=seed_shown,
+                peer_cfg=peer_cfg,
+                select_fn=select_fn,
+            )
+        branch_specs: list[Mapping[str, Any]] = list(branches_fn(inv, task)) if branches_fn is not None else []
+        if len(branch_specs) >= 2 and select_fn is not None:
+            return await self._run_tournament(
+                role,
+                inv,
+                body,
+                available,
+                tracker,
+                handler=handler,
+                task=task,
+                seed_shown=seed_shown,
+                branch_specs=branch_specs,
+                select_fn=select_fn,
+            )
         outcome, new = await self._run_role(
             role, inv, body, available, tracker, handler=handler, task=task, seed_shown=seed_shown
         )
         return outcome, new
+
+    async def _run_branch_spec(
+        self,
+        role: str,
+        inv: Investigation,
+        body: dict[str, Any],
+        available: Mapping[str, Labeled[Any]],
+        tracker: BudgetTracker,
+        *,
+        handler: TaskHandler,
+        seed_shown: frozenset[tuple[str, int]],
+        spec: Mapping[str, Any],
+    ) -> tuple[str, RoleOutcome, ToolSession, str]:
+        bname = str(spec.get("name", "branch"))
+        extra_focus = spec.get("extra_focus")
+        bbody: dict[str, Any] = {
+            **body,
+            "strategy": bname,
+            "strategy_instruction": str(spec.get("instruction", "")),
+        }
+        if isinstance(extra_focus, Mapping):
+            bbody.update(cast("Mapping[str, Any]", extra_focus))
+        bavail = dict(available)
+        bavail["task.focus"] = Labeled(bbody, TrustLabel.DERIVED)
+        env = self._envelope(inv, role, bbody, tracker)
+        self._trace_envelope(env)
+        context = self._ctx.build(role, bavail)
+        profile = self._policy.profile(role)
+        max_tools = int(spec.get("max_tool_calls") or profile.budget_per_task.tool_calls)
+        max_toks = int(spec.get("max_tokens") or profile.budget_per_task.tokens)
+        session = ToolSession(self.run_id, role, inv.requirement.requirement_id, max_tool_calls=max_tools)
+        session.max_tokens = max_toks
+        session.shown_lines |= seed_shown
+        precheck: Any = getattr(handler, "precheck", None)
+        # Đội hình có thể gắn thêm cổng kiểm tra riêng cho một nhánh; lỗi của nó được nối sau lỗi của `precheck`.
+        extra_check = cast("Callable[[BaseModel], Sequence[str]] | None", spec.get("output_check_extra"))
+        if precheck is not None and extra_check is not None:
+            session.output_check = lambda out: [*precheck(inv, out, session), *extra_check(out)]
+        elif precheck is not None:
+            session.output_check = lambda out: precheck(inv, out, session)
+        elif extra_check is not None:
+            session.output_check = extra_check
+        started = time.monotonic()
+        outcome = await self._runner.run(env, context, session)
+        duration_ms = int((time.monotonic() - started) * 1000)
+        tracker.charge_tokens(outcome.tokens)
+        tracker.charge_tool_calls(session.tool_calls)
+        output = outcome.output
+        self._log(
+            "role_run",
+            {
+                "msg_id": env.msg_id,
+                "role": role,
+                "branch": bname,
+                "task_type": body.get("task_type"),
+                "duration_ms": duration_ms,
+                "tokens": outcome.tokens,
+                "tool_calls": session.tool_calls,
+                "output_retries": session.output_rejections,
+                "ok": output is not None,
+                "failure": outcome.failure,
+                "schema": type(output).__name__ if output is not None else None,
+                "output": _clip(output.model_dump(mode="json")) if output is not None else None,
+            },
+            inv.requirement.requirement_id,
+            round=tracker.rounds,
+        )
+        if outcome.failure is not None or outcome.output is None:
+            self._log_role_failure(inv, role, outcome, env.msg_id, round=tracker.rounds)
+        return bname, outcome, session, env.msg_id
+
+    async def _run_peer_review(
+        self,
+        role: str,
+        inv: Investigation,
+        body: dict[str, Any],
+        available: Mapping[str, Labeled[Any]],
+        tracker: BudgetTracker,
+        *,
+        handler: TaskHandler,
+        task: TaskSpec,
+        seed_shown: frozenset[tuple[str, int]],
+        peer_cfg: Mapping[str, Any],
+        select_fn: Any,
+    ) -> tuple[RoleOutcome, int]:
+        """Mô hình tổ chức Phản biện ngang hàng (gen-46 / L5 ADD_ORG_PATTERN): Investigator -> Skeptic Reviewer -> Chọn."""
+        inv_spec = cast("Mapping[str, Any]", peer_cfg["investigator"])
+        build_reviewer = peer_cfg["build_reviewer"]
+
+        inv_res = await self._run_branch_spec(
+            role, inv, body, available, tracker, handler=handler, seed_shown=seed_shown, spec=inv_spec
+        )
+        inv_name, inv_out, inv_sess, _ = inv_res
+        _, inv_audit_raw = select_fn(inv, task, [(inv_name, inv_out.output, inv_sess)])
+        inv_audit: dict[str, Any] = (
+            dict(cast("Mapping[str, Any]", inv_audit_raw)) if isinstance(inv_audit_raw, Mapping) else {}
+        )
+        rev_spec = cast("Mapping[str, Any]", build_reviewer(inv, task, inv_out.output, inv_audit))
+        rev_res = await self._run_branch_spec(
+            role, inv, body, available, tracker, handler=handler, seed_shown=seed_shown, spec=rev_spec
+        )
+        results = [inv_res, rev_res]
+        raw_idx, raw_summary = select_fn(inv, task, [(n, o.output, s) for n, o, s, _ in results])
+        win_idx = int(raw_idx)
+        summary: dict[str, Any] = (
+            dict(cast("Mapping[str, Any]", raw_summary)) if isinstance(raw_summary, Mapping) else {}
+        )
+        inv_site = (
+            f"{getattr(inv_out.output, 'file', '')}:{getattr(inv_out.output, 'line_start', 0)}-{getattr(inv_out.output, 'line_end', 0)}"
+            if inv_out.output is not None
+            else None
+        )
+        rev_out = rev_res[1]
+        rev_site = (
+            f"{getattr(rev_out.output, 'file', '')}:{getattr(rev_out.output, 'line_start', 0)}-{getattr(rev_out.output, 'line_end', 0)}"
+            if rev_out.output is not None
+            else None
+        )
+        revised = bool(win_idx == 1 and rev_site is not None and rev_site != inv_site)
+        self._log(
+            "peer_review",
+            {
+                "role": role,
+                "task_type": body.get("task_type"),
+                "winner_index": win_idx,
+                "investigator_site": inv_site,
+                "reviewer_site": rev_site,
+                "revised": revised,
+                **summary,
+            },
+            inv.requirement.requirement_id,
+            round=tracker.rounds,
+        )
+        _, win_outcome, win_session, win_msg_id = results[win_idx]
+        new = await handler.handle(inv, task, win_outcome.output, win_session, win_msg_id)
+        self._log_task_result(inv, task, new, round=tracker.rounds, msg_id=win_msg_id)
+        return win_outcome, new
+
+    async def _run_debate(
+        self,
+        role: str,
+        inv: Investigation,
+        body: dict[str, Any],
+        available: Mapping[str, Labeled[Any]],
+        tracker: BudgetTracker,
+        *,
+        handler: TaskHandler,
+        task: TaskSpec,
+        seed_shown: frozenset[tuple[str, int]],
+        debate_cfg: Mapping[str, Any],
+        select_fn: Any,
+    ) -> tuple[RoleOutcome, int]:
+        """Mô hình tổ chức Tranh biện (gen-49 / L5 ADD_ORG_PATTERN): hai điều tra viên song song, không thấy nhau;
+        đồng thuận sạch thì dừng sớm; bất đồng, hoặc đồng thuận bị kiểm toán gắn cờ (gen-55), thì thêm một trọng tài soi cả
+        hai. Trọng tài tất định `select_fn` chọn cuối cùng."""
+        specs = cast("Sequence[Mapping[str, Any]]", debate_cfg["investigators"])
+        agree_fn = cast(
+            "Callable[[BaseModel | None, BaseModel | None], bool]", debate_cfg.get("claims_agree") or _same_site
+        )
+
+        async def _run_one(spec: Mapping[str, Any]) -> tuple[str, RoleOutcome, ToolSession, str]:
+            return await self._run_branch_spec(
+                role, inv, body, available, tracker, handler=handler, seed_shown=seed_shown, spec=spec
+            )
+
+        def _judge(rows: Sequence[tuple[str, RoleOutcome, ToolSession, str]]) -> tuple[int, dict[str, Any]]:
+            raw_idx, raw_summary = select_fn(inv, task, [(n, o.output, s) for n, o, s, _ in rows])
+            summary: dict[str, Any] = (
+                dict(cast("Mapping[str, Any]", raw_summary)) if isinstance(raw_summary, Mapping) else {}
+            )
+            return int(raw_idx), summary
+
+        results: list[tuple[str, RoleOutcome, ToolSession, str]] = list(
+            await asyncio.gather(*(_run_one(s) for s in specs[:2]))
+        )
+        win_idx, summary = _judge(results)
+        # Đồng thuận chỉ tính giữa hai đầu ra hợp lệ: hai nhánh giống nhau nhưng bị cổng bác thì vẫn cần trọng tài.
+        raw_branches = summary.get("branches")
+        pair_rows: list[Mapping[str, Any]] = (
+            [cast("Mapping[str, Any]", b) for b in cast("Sequence[Any]", raw_branches) if isinstance(b, Mapping)]
+            if isinstance(raw_branches, Sequence)
+            else []
+        )
+        rejected = any(r.get("accepted") is False for r in pair_rows)
+        first, second = results[0][1], results[1][1]
+        same_claim = (
+            not rejected
+            and first.output is not None
+            and second.output is not None
+            and agree_fn(first.output, second.output)
+        )
+        # gen-55: hai nhánh cùng sai một chỗ không phải đồng thuận. Một nhánh bị cờ chiều/giai đoạn, hoặc cả hai được đo
+        # là không chạy trong ca FAIL, thì vẫn gọi trọng tài. Cờ vắng mặt nghĩa là miền không đo, không chặn.
+        vetoed = same_claim and (
+            any(r.get("wrong_dir") is True or r.get("wrong_stage") is True for r in pair_rows)
+            or (len(pair_rows) == 2 and all(r.get("executed_in_fail") is False for r in pair_rows))
+        )
+        agreed = same_claim and not vetoed
+        if not agreed:
+            adj_spec = cast(
+                "Mapping[str, Any]",
+                debate_cfg["build_adjudicator"](
+                    inv, task, [(n, o.output) for n, o, _, _ in results], {**summary, "consensus_vetoed": vetoed}
+                ),
+            )
+            results.append(await _run_one(adj_spec))
+            win_idx, summary = _judge(results)
+        self._log(
+            "debate",
+            {
+                "role": role,
+                "task_type": body.get("task_type"),
+                "consensus": agreed,
+                "consensus_vetoed": vetoed,
+                "adjudicated": not agreed,
+                "adjudicator_won": not agreed and win_idx == 2,
+                "winner_index": win_idx,
+                **summary,
+            },
+            inv.requirement.requirement_id,
+            round=tracker.rounds,
+        )
+        _, win_outcome, win_session, win_msg_id = results[win_idx]
+        new = await handler.handle(inv, task, win_outcome.output, win_session, win_msg_id)
+        self._log_task_result(inv, task, new, round=tracker.rounds, msg_id=win_msg_id)
+        return win_outcome, new
+
+    async def _run_strategist(
+        self,
+        role: str,
+        inv: Investigation,
+        body: dict[str, Any],
+        available: Mapping[str, Labeled[Any]],
+        tracker: BudgetTracker,
+        *,
+        handler: TaskHandler,
+        task: TaskSpec,
+        seed_shown: frozenset[tuple[str, int]],
+        strategist_cfg: Mapping[str, Any],
+        select_fn: Any,
+    ) -> tuple[RoleOutcome, int]:
+        """Mô hình tổ chức Chiến lược gia (gen-56 / L5 ADD_ORG_PATTERN): đợt 1 chạy song song 1–3 mũi do handler chọn;
+        chỉ khi `should_launch_finisher` báo chưa có kết quả dứt điểm mới tung thêm một mũi kết liễu. Trọng tài tất định
+        `select_fn` chọn trên toàn bộ ứng viên của cả hai đợt; mũi đợt 2 không được thay một ứng viên đợt 1 đã qua cổng
+        bằng kết quả kém hơn."""
+        fronts = cast("Sequence[Mapping[str, Any]]", strategist_cfg["fronts"])[:3]
+
+        async def _run_one(spec: Mapping[str, Any]) -> tuple[str, RoleOutcome, ToolSession, str]:
+            return await self._run_branch_spec(
+                role, inv, body, available, tracker, handler=handler, seed_shown=seed_shown, spec=spec
+            )
+
+        def _judge(rows: Sequence[tuple[str, RoleOutcome, ToolSession, str]]) -> tuple[int, dict[str, Any]]:
+            raw_idx, raw_summary = select_fn(inv, task, [(n, o.output, s) for n, o, s, _ in rows])
+            summary: dict[str, Any] = (
+                dict(cast("Mapping[str, Any]", raw_summary)) if isinstance(raw_summary, Mapping) else {}
+            )
+            return int(raw_idx), summary
+
+        results: list[tuple[str, RoleOutcome, ToolSession, str]] = list(
+            await asyncio.gather(*(_run_one(s) for s in fronts))
+        )
+        wave1_count = len(results)
+        wave1_idx, summary = _judge(results)
+        win_idx = wave1_idx
+        escalate = bool(strategist_cfg["should_launch_finisher"](summary))
+        forbidden: Any = []
+        if escalate:
+            finisher = cast(
+                "Mapping[str, Any]",
+                strategist_cfg["build_finisher"](inv, task, [(n, o.output) for n, o, _, _ in results], summary),
+            )
+            focus = finisher.get("extra_focus")
+            if isinstance(focus, Mapping):
+                forbidden = cast("Mapping[str, Any]", focus).get("forbidden_failed_sites", [])
+            results.append(await _run_one(finisher))
+            win_idx, summary = _judge(results)
+            if win_idx >= wave1_count and _degrades(_audit_row(summary, win_idx), _audit_row(summary, wave1_idx)):
+                win_idx = wave1_idx
+                summary["winner"] = results[win_idx][0]
+        self._log(
+            "strategist",
+            {
+                "role": role,
+                "task_type": body.get("task_type"),
+                "formation": strategist_cfg.get("formation"),
+                "wave1_count": wave1_count,
+                "wave2_triggered": escalate,
+                "finisher_won": win_idx >= wave1_count,
+                "forbidden_failed_sites": forbidden,
+                "winner_index": win_idx,
+                **summary,
+            },
+            inv.requirement.requirement_id,
+            round=tracker.rounds,
+        )
+        _, win_outcome, win_session, win_msg_id = results[win_idx]
+        new = await handler.handle(inv, task, win_outcome.output, win_session, win_msg_id)
+        self._log_task_result(inv, task, new, round=tracker.rounds, msg_id=win_msg_id)
+        return win_outcome, new
+
+    async def _run_tournament(
+        self,
+        role: str,
+        inv: Investigation,
+        body: dict[str, Any],
+        available: Mapping[str, Labeled[Any]],
+        tracker: BudgetTracker,
+        *,
+        handler: TaskHandler,
+        task: TaskSpec,
+        seed_shown: frozenset[tuple[str, int]],
+        branch_specs: Sequence[Mapping[str, Any]],
+        select_fn: Any,
+    ) -> tuple[RoleOutcome, int]:
+        """Chạy song song k nhánh AI Agent độc lập (Best-of-K), chấm tất định và chỉ ghi bằng chứng của nhánh thắng."""
+
+        async def _run_one(spec: Mapping[str, Any]) -> tuple[str, RoleOutcome, ToolSession, str]:
+            return await self._run_branch_spec(
+                role, inv, body, available, tracker, handler=handler, seed_shown=seed_shown, spec=spec
+            )
+
+        results: list[tuple[str, RoleOutcome, ToolSession, str]] = list(
+            await asyncio.gather(*(_run_one(s) for s in branch_specs))
+        )
+        # Cứu hộ thích nghi (Adaptive Rescue): chỉ kích hoạt khi KHÔNG có nhánh nào hợp lệ qua trọng tài ban đầu
+        # và có nhánh chuyên gia bị NO_OUTPUT — tránh lãng phí token trên các ca nhánh còn lại đã thành công.
+        _, pre_summary = select_fn(inv, task, [(n, o.output, s) for n, o, s, _ in results])
+        pre_map: dict[str, Any] = (
+            dict(cast("Mapping[str, Any]", pre_summary)) if isinstance(pre_summary, Mapping) else {}
+        )
+        raw_branches = pre_map.get("branches")
+        pre_branches: list[Any] = (
+            list(cast("Sequence[Any]", raw_branches)) if isinstance(raw_branches, Sequence) else []
+        )
+        any_clean = any(
+            isinstance(b, Mapping)
+            and bool(cast("Mapping[str, Any]", b).get("accepted"))
+            and bool(cast("Mapping[str, Any]", b).get("has_mismatch"))
+            and not bool(cast("Mapping[str, Any]", b).get("wrong_dir"))
+            and not bool(cast("Mapping[str, Any]", b).get("wrong_stage"))
+            for b in pre_branches
+        )
+        if not any_clean:
+            for idx, (spec, (bname, outcome, _, _)) in enumerate(zip(branch_specs, results, strict=True)):
+                if (outcome.output is None or outcome.failure is not None) and bname in (
+                    "bottom_up_alert_hunter",
+                    "error_to_alert_mapper",
+                    "early_check_ifdef_hunter",
+                ):
+                    rescue_spec = {
+                        **spec,
+                        "name": f"{bname}_rescue",
+                        "max_tool_calls": max(13, int(spec.get("max_tool_calls") or 11) + 2),
+                        "max_tokens": max(145_000, int(spec.get("max_tokens") or 110_000) + 35_000),
+                    }
+                    results[idx] = await _run_one(rescue_spec)
+        raw_idx, raw_summary = select_fn(inv, task, [(n, o.output, s) for n, o, s, _ in results])
+        win_idx = int(raw_idx)
+        summary: dict[str, Any] = (
+            dict(cast("Mapping[str, Any]", raw_summary)) if isinstance(raw_summary, Mapping) else {}
+        )
+        self._log(
+            "tournament",
+            {"role": role, "task_type": body.get("task_type"), "winner_index": win_idx, **summary},
+            inv.requirement.requirement_id,
+            round=tracker.rounds,
+        )
+        _, win_outcome, win_session, win_msg_id = results[win_idx]
+        new = await handler.handle(inv, task, win_outcome.output, win_session, win_msg_id)
+        self._log_task_result(inv, task, new, round=tracker.rounds, msg_id=win_msg_id)
+        return win_outcome, new
 
     async def _run_role(
         self,
