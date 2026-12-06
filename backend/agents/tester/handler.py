@@ -76,9 +76,7 @@ class ScenarioHandler:
         # gen-38 (L5 ADD_STRATEGY — Code-First → Targeted Dynamic Verify):
         # Khi toàn bộ ca kích hoạt hộp đen PASS (chưa phát hiện lỗi), quét hằng số nhánh quanh vị trí phát phản ứng
         # trong kho mã nguồn để sinh biến thể mục tiêu và xác minh lại bằng T3 + bản tham chiếu (bắt lỗi cửa sổ hẹp như U5).
-        t3_triggers = [
-            e.payload for e in evidence if isinstance(e.payload, T3Payload) and e.payload.side == "trigger"
-        ]
+        t3_triggers = [e.payload for e in evidence if isinstance(e.payload, T3Payload) and e.payload.side == "trigger"]
         if t3_triggers and all(p.outcome is Outcome.PASS for p in t3_triggers):
             total += await self._run_code_first_probe(inv, oracle, output, session, msg_id)
         return total + link_pending(self._rt.store, self._rt.artifacts, self._rt.run_id, req_id)
@@ -220,7 +218,9 @@ class ScenarioHandler:
         if index is None or manifest is None or not oracle.expect:
             return 0
         expected_alert = str(oracle.expect[0].args[0]) if oracle.expect[0].args else ""
-        field = oracle.where.field if oracle.where is not None else (oracle.variants[0].field if oracle.variants else "")
+        field = (
+            oracle.where.field if oracle.where is not None else (oracle.variants[0].field if oracle.variants else "")
+        )
         if not expected_alert or not field:
             return 0
         existing = [v.value for v in oracle.variants if v.value is not None]

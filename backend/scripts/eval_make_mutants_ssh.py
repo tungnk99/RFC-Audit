@@ -68,7 +68,7 @@ CASES: list[dict[str, Any]] = [
         "operator": "DEL_EXIT",
         "file": "src/process-packet.c",
         "target": '\t\tdropbear_exit("Received message %d before userauth", type);',
-        "replacement": '\t\t/* MUTANT S1: removed dropbear_exit */ (void)type;',
+        "replacement": "\t\t/* MUTANT S1: removed dropbear_exit */ (void)type;",
         "lines": [[139, 141]],
         "symbol": "process_packet",
         "why": "Bỏ dropbear_exit khi nhận gói có mã >= 80 trước userauth (RFC 4252 §6).",
@@ -107,7 +107,7 @@ CASES: list[dict[str, Any]] = [
         "operator": "KEX_ERR_NO_EXIT",
         "file": "src/common-kex.c",
         "target": 'error:\n\tdropbear_exit("No matching algo %s", erralgo);',
-        "replacement": 'error:\n\t(void)erralgo; return; /* MUTANT S4 */',
+        "replacement": "error:\n\t(void)erralgo; return; /* MUTANT S4 */",
         "lines": [[1043, 1044]],
         "symbol": "read_kex_algos",
         "why": "Nhãn error của read_kex_algos trả về thay vì gọi dropbear_exit khi không khớp thuật toán KEX.",
@@ -191,7 +191,9 @@ def main() -> None:
         (ad_dir / "sut").mkdir()
 
         # Copy đúng 1 file .rbs của yêu cầu
-        shutil.copy2(BASE_ADAPTER / "examples" / f"{c['requirement']}.rbs", ad_dir / "examples" / f"{c['requirement']}.rbs")
+        shutil.copy2(
+            BASE_ADAPTER / "examples" / f"{c['requirement']}.rbs", ad_dir / "examples" / f"{c['requirement']}.rbs"
+        )
         shutil.copy2(BASE_ADAPTER / "templates" / "kex_no_common.yaml", ad_dir / "templates" / "kex_no_common.yaml")
         (ad_dir / "templates" / "msg_before_auth.yaml").write_text(MSG_BEFORE_AUTH_DSL, encoding="utf-8")
         (ad_dir / "sut" / "dropbear.yaml").write_text(SUT_DROPBEAR_YAML, encoding="utf-8")
@@ -222,7 +224,9 @@ def main() -> None:
         }
         base_cfg["build_flags"] = ["--disable-pam"]
         base_cfg["build_config_complete"] = True
-        (ad_dir / "adapter.yaml").write_text(yaml.safe_dump(base_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        (ad_dir / "adapter.yaml").write_text(
+            yaml.safe_dump(base_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
 
         item: dict[str, Any] = {
             "id": cid,

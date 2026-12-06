@@ -234,7 +234,9 @@ def client_hello_extensions(spec: dict[str, Any]) -> dict[int, Any]:
         ext[ExtensionType.supported_groups] = SupportedGroupsExtension().create([UNSHARED_GROUP])
         ext[ExtensionType.key_share] = ClientKeyShareExtension().create([])
     if spec.get("key_share") == "empty_entry":
-        ext[ExtensionType.key_share] = ClientKeyShareExtension().create([KeyShareEntry().create(group, bytearray(), None)])
+        ext[ExtensionType.key_share] = ClientKeyShareExtension().create(
+            [KeyShareEntry().create(group, bytearray(), None)]
+        )
     elif spec.get("key_share") == "empty_extension":
         ext[ExtensionType.key_share] = TLSExtension(extType=ExtensionType.key_share).create(bytearray())
     return ext
@@ -250,7 +252,8 @@ def run_client_hello(req: dict[str, Any]) -> dict[str, Any]:
     t0 = time.monotonic()
     node.add_child(
         ClientHelloGenerator(
-            [cipher, CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV], extensions=client_hello_extensions(req["client_hello"])
+            [cipher, CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV],
+            extensions=client_hello_extensions(req["client_hello"]),
         )
     )
     runner = Runner(conversation)
@@ -269,7 +272,8 @@ def _msg_node(name: str, cipher: int) -> Any:
     low = name.strip().lower()
     if low == "client_hello":
         return ClientHelloGenerator(
-            [cipher, CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV], extensions=handshake_extensions([GroupName.secp256r1])
+            [cipher, CipherSuite.TLS_EMPTY_RENEGOTIATION_INFO_SCSV],
+            extensions=handshake_extensions([GroupName.secp256r1]),
         )
     if low == "finished":
         # Bản tin Handshake Finished (type=20, 32-byte verify_data) gửi sai thứ tự hoặc lặp
@@ -286,7 +290,11 @@ def run_sequence(req: dict[str, Any], seq: list[str]) -> dict[str, Any]:
     within_ms = int(req.get("within_ms", 2000))
     base: dict[str, Any] = {"trigger_reached": False, "reason": "", "send_error": False}
     cipher = CIPHERS.get(req.get("cipher", ""), CipherSuite.TLS_AES_128_GCM_SHA256)
-    conversation = handshake("127.0.0.1", int(req["port"]), cipher) if req.get("handshake") else Connect("127.0.0.1", int(req["port"]))
+    conversation = (
+        handshake("127.0.0.1", int(req["port"]), cipher)
+        if req.get("handshake")
+        else Connect("127.0.0.1", int(req["port"]))
+    )
     runner = Runner(conversation)
     try:
         runner.run()

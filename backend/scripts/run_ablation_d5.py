@@ -52,9 +52,7 @@ def main() -> None:
     out_root = BACKEND / args.out
     out_root.mkdir(parents=True, exist_ok=True)
     results = [run_mode(m, out_root) for m in args.modes]
-    (out_root / "ablation_report.json").write_text(
-        json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8"
-    )
+    (out_root / "ablation_report.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
     print("\n=== ABLATION D5 COMPLETE ===", flush=True)
     for r in results:
         print(f"\n--- {r['mode']} ---\n{r['summary']}", flush=True)

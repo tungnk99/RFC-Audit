@@ -177,7 +177,9 @@ def main() -> None:
         ad_cfg = yaml.safe_load((ad_dir / "adapter.yaml").read_text(encoding="utf-8"))
         ad_cfg["references"] = ["knot-ref"]
         ad_cfg["sut"]["commit"] = commit40
-        (ad_dir / "adapter.yaml").write_text(yaml.safe_dump(ad_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        (ad_dir / "adapter.yaml").write_text(
+            yaml.safe_dump(ad_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
 
         entry: dict[str, Any] = {
             "id": cid,
@@ -191,7 +193,9 @@ def main() -> None:
             "expected": c["expected"],
             "why": c["why"],
         }
-        entry["fix_location"] = {"files": {c["file"]: [[c["line"], c["line"]]]}} if c["file"] is not None else {"files": {}}
+        entry["fix_location"] = (
+            {"files": {c["file"]: [[c["line"], c["line"]]]}} if c["file"] is not None else {"files": {}}
+        )
         items_yaml.append(entry)
         print(f"Prepared {cid}: {entry['adapter']} (image={entry['image']})")
 

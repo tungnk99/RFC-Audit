@@ -712,7 +712,9 @@ def test_agent_profile_models_and_skill_edits_are_gated_by_the_core_validators(
         "khoá API" in e
         for e in check("models", "models", models + "\n# api_key: sk-abcdefghijklmnopqrstuvwxyz123456\n")["errors"]
     )
-    assert not check("models", "models", models.replace("planner: fpt-deepseek-flash", "planner: mo-hinh-khong-co"))["ok"]
+    assert not check("models", "models", models.replace("planner: fpt-deepseek-flash", "planner: mo-hinh-khong-co"))[
+        "ok"
+    ]
 
     skill = call(conn, "GET", "/api/edit/read?kind=skill&name=core/check-ifdef-compiled-lines")[1]["text"]
     assert check("skill", "core/check-ifdef-compiled-lines", skill)["ok"]

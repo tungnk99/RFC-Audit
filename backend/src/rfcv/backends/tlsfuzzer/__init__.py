@@ -23,7 +23,11 @@ from rfcv.domains.rfc_protocol.sandbox.dsl import DslSpec
 from rfcv.domains.rfc_protocol.schemas import ScenarioProposal
 from rfcv.domains.rfc_protocol.spec.oracle_compiler import ObservedEvent
 
-KEY_SHARES = ("valid", "empty_entry", "empty_extension")  # key_share hợp lệ / một entry khoá rỗng / phần mở rộng không có dữ liệu
+KEY_SHARES = (
+    "valid",
+    "empty_entry",
+    "empty_extension",
+)  # key_share hợp lệ / một entry khoá rỗng / phần mở rộng không có dữ liệu
 GROUPS = ("overlap", "disjoint")  # supported_groups có / không có nhóm chung với máy chủ
 UNKNOWN_TYPES = ("type_0", "type_99", "type_255")  # loại bản ghi không được định nghĩa (byte 0, 99, 255)
 DSL = DslSpec(
@@ -104,7 +108,9 @@ class TlsfuzzerBackend(DslBackend):
             errors.append("bản ghi rõ / ClientHello được gửi trước bắt tay: không kết hợp với complete_handshake")
         triggers = sum(step.op in ("send_raw_record", "send_msg", "reorder", "repeat") for step in scenario.steps)
         if triggers < 1:
-            errors.append("kịch bản phải có ít nhất một bước kích hoạt (send_raw_record, send_msg, reorder hoặc repeat)")
+            errors.append(
+                "kịch bản phải có ít nhất một bước kích hoạt (send_raw_record, send_msg, reorder hoặc repeat)"
+            )
         for step in scenario.steps:
             if step.op == "send_msg" and step.args.get("type") != "client_hello":
                 errors.append("send_msg: chỉ hỗ trợ type=client_hello")
@@ -189,7 +195,9 @@ class TlsfuzzerBackend(DslBackend):
                     elif fld == "record.content_type" and val is not None:
                         req["content_type"] = str(val)
                     elif fld == "client_hello.key_share" and val is not None:
-                        req.setdefault("client_hello", {"key_share": "valid", "groups": "overlap"})["key_share"] = str(val)
+                        req.setdefault("client_hello", {"key_share": "valid", "groups": "overlap"})["key_share"] = str(
+                            val
+                        )
                     elif fld == "client_hello.groups" and val is not None:
                         req.setdefault("client_hello", {"key_share": "valid", "groups": "overlap"})["groups"] = str(val)
         return req

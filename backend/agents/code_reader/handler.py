@@ -550,9 +550,7 @@ class LocationHandler:
         elif formation == "tri_front_assault":
             fronts = self._assault_fronts(inv)
         else:
-            fronts = [
-                {**spec, "max_tool_calls": _FRONT_TOOL_CALLS, "max_tokens": _FRONT_TOKENS} for spec in specs[:2]
-            ]
+            fronts = [{**spec, "max_tool_calls": _FRONT_TOOL_CALLS, "max_tokens": _FRONT_TOKENS} for spec in specs[:2]]
 
         req_id = inv.requirement.requirement_id
         t3s = [e.payload for e in self._rt.store.for_requirement(req_id) if isinstance(e.payload, T3Payload)]
@@ -669,7 +667,9 @@ class LocationHandler:
                 "max_tokens": 90_000,
                 "extra_focus": {"debate_candidates": candidates, "debate_audit_flags": flags},
                 "instruction": (
-                    "Vai trò TRỌNG TÀI ĐỐI CHẤT (Blind Adjudicator): " + premise + "`debate_candidates` là hai ứng viên A và B, `debate_audit_flags` là cờ kiểm toán tất định của từng ứng viên "
+                    "Vai trò TRỌNG TÀI ĐỐI CHẤT (Blind Adjudicator): "
+                    + premise
+                    + "`debate_candidates` là hai ứng viên A và B, `debate_audit_flags` là cờ kiểm toán tất định của từng ứng viên "
                     "(giá trị null nghĩa là không đo được, không phải bằng chứng bác bỏ; `wrong_dir=true`: nghi hàm thuộc "
                     "chiều giao thức đối diện; `wrong_stage=true`: nghi hàm chỉ chạy ở giai đoạn muộn hơn yêu cầu). "
                     "Không mặc định ứng viên nào đúng. "
@@ -736,7 +736,8 @@ class LocationHandler:
                         f"để tìm đúng nhánh gọi trực tiếp hàm phát lỗi/phản ứng với `(?i){obs}` HOẶC trả mã lỗi nội bộ (`*_ERROR`, `*_ERR`, âm). "
                         f"(2) Nếu hàm kiểm tra chỉ trả mã lỗi nội bộ, dùng `code__grep` tìm mã lỗi đó hoặc `(?i)return\\s+.*({obs_pat})` "
                         "trong hàm `switch`/`case` ánh xạ mã lỗi nội bộ sang mã phản ứng giao thức, đọc trọn 60–80 dòng khối `switch` để chọn đúng `case`, "
-                        "rồi trả `LocationClaim@1` với `REACTION = MISMATCH` và `observed` là mã phản ứng sai." + chain_hint
+                        "rồi trả `LocationClaim@1` với `REACTION = MISMATCH` và `observed` là mã phản ứng sai."
+                        + chain_hint
                     ),
                 },
             )

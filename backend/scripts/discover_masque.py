@@ -171,7 +171,9 @@ def harvest_protocol_source(code_root: Path, max_chars: int = 36000) -> str:
     total = 0
     for _neg_score, p in candidates:
         rel = p.relative_to(code_root).as_posix()
-        numbered = "\n".join(f"{i:4d}: {ln}" for i, ln in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1))
+        numbered = "\n".join(
+            f"{i:4d}: {ln}" for i, ln in enumerate(p.read_text(encoding="utf-8", errors="replace").splitlines(), 1)
+        )
         block = f"\n--- FILE: {rel} ---\n{numbered}\n"
         if total + len(block) > max_chars:
             if total == 0:
@@ -306,7 +308,19 @@ def _build_scenario(h: Hypothesis) -> ScenarioProposal | None:
     p = h.probe_params
     if h.probe_kind == "connect_udp_request":
         args: dict[str, Any] = {"type": "connect_udp"}
-        for k in ("method", "protocol", "scheme", "authority", "path", "target_host", "target_port", "capsule_protocol", "content_type", "content_length", "transfer_encoding"):
+        for k in (
+            "method",
+            "protocol",
+            "scheme",
+            "authority",
+            "path",
+            "target_host",
+            "target_port",
+            "capsule_protocol",
+            "content_type",
+            "content_length",
+            "transfer_encoding",
+        ):
             if k in p and p[k] is not None:
                 args[k] = p[k]
         steps = [
@@ -337,7 +351,9 @@ def _build_scenario(h: Hypothesis) -> ScenarioProposal | None:
         steps.append({"op": "expect", "args": {"within_ms": 2000}})
     else:
         return None
-    return ScenarioProposal.model_validate({"requirement_id": h.id, "reach_state": "connected", "steps": steps, "bindings": {}})
+    return ScenarioProposal.model_validate(
+        {"requirement_id": h.id, "reach_state": "connected", "steps": steps, "bindings": {}}
+    )
 
 
 def _eval_conformant(expect: str, obs: dict[str, Any]) -> bool:
@@ -422,22 +438,32 @@ def write_markdown_report(out_md: Path, sut: str, ref: str, meta: dict[str, Any]
     ]
     for h in hyps:
         loc = f"`{h.file}:{h.line_start}-{h.line_end}` (`{h.symbol}`)"
-        s_obs = f"status={h.sut_obs.get('status_code')}, alert={h.sut_obs.get('alert')}, fwd={h.sut_obs.get('udp_forwarded')}" if h.sut_obs else "-"
-        r_obs = f"status={h.ref_obs.get('status_code')}, alert={h.ref_obs.get('alert')}, fwd={h.ref_obs.get('udp_forwarded')}" if h.ref_obs else "-"
+        s_obs = (
+            f"status={h.sut_obs.get('status_code')}, alert={h.sut_obs.get('alert')}, fwd={h.sut_obs.get('udp_forwarded')}"
+            if h.sut_obs
+            else "-"
+        )
+        r_obs = (
+            f"status={h.ref_obs.get('status_code')}, alert={h.ref_obs.get('alert')}, fwd={h.ref_obs.get('udp_forwarded')}"
+            if h.ref_obs
+            else "-"
+        )
         lines.append(f"| {h.id} | {h.rfc_ref} | {loc} | **{h.status}** | {s_obs} | {r_obs} |")
 
     if verified:
         lines.extend(["", "## Phân tích chuyên sâu các lỗi thật đã kiểm chứng (`VERIFIED_VIOLATION`)", ""])
         for h in verified:
-            lines.extend([
-                f"### {h.id}: {h.rfc_ref} — `{h.file}:{h.line_start}-{h.line_end}` (`{h.symbol}`)",
-                f"- **Yêu cầu RFC:** {h.rfc_requirement}",
-                f"- **Nguyên nhân gốc trong mã nguồn:** {h.root_cause}",
-                f"- **Bằng chứng thực thi Docker (`T3`):** SUT (`{sut}`) = `{h.sut_obs}` (**FAIL**) vs. Reference (`{ref}`) = `{h.ref_obs}` (**PASS**).",
-                f"- **Tác động thực tế:** {h.impact}",
-                f"- **Đề xuất bản vá:** {h.suggested_patch}",
-                "",
-            ])
+            lines.extend(
+                [
+                    f"### {h.id}: {h.rfc_ref} — `{h.file}:{h.line_start}-{h.line_end}` (`{h.symbol}`)",
+                    f"- **Yêu cầu RFC:** {h.rfc_requirement}",
+                    f"- **Nguyên nhân gốc trong mã nguồn:** {h.root_cause}",
+                    f"- **Bằng chứng thực thi Docker (`T3`):** SUT (`{sut}`) = `{h.sut_obs}` (**FAIL**) vs. Reference (`{ref}`) = `{h.ref_obs}` (**PASS**).",
+                    f"- **Tác động thực tế:** {h.impact}",
+                    f"- **Đề xuất bản vá:** {h.suggested_patch}",
+                    "",
+                ]
+            )
 
     out_md.write_text("\n".join(lines), encoding="utf-8")
 
@@ -463,7 +489,10 @@ def main() -> None:
 
     rfc_catalog = extract_rfc_normative_catalog(ROOT / "inputs" / "rfc")
     source_code = harvest_protocol_source(Path(args.code_root))
-    print(f"[Phase 1] Running blind Code-Driven Discovery with {args.model} on {args.sut} ({len(source_code)} chars source)...", flush=True)
+    print(
+        f"[Phase 1] Running blind Code-Driven Discovery with {args.model} on {args.sut} ({len(source_code)} chars source)...",
+        flush=True,
+    )
     hyps, meta = call_llm_discover(
         base_url=args.base_url,
         api_key=api_key,
@@ -471,9 +500,15 @@ def main() -> None:
         rfc_catalog=rfc_catalog,
         source_code=source_code,
     )
-    print(f"[Phase 1] Proposed {len(hyps)} hypotheses in {meta['llm_seconds']}s ({meta['total_tokens']} tokens).", flush=True)
+    print(
+        f"[Phase 1] Proposed {len(hyps)} hypotheses in {meta['llm_seconds']}s ({meta['total_tokens']} tokens).",
+        flush=True,
+    )
 
-    print(f"[Phase 2] Verifying wire-testable hypotheses in --network none Docker ({args.sut} vs {args.ref})...", flush=True)
+    print(
+        f"[Phase 2] Verifying wire-testable hypotheses in --network none Docker ({args.sut} vs {args.ref})...",
+        flush=True,
+    )
     hyps = asyncio.run(verify_hypotheses(hyps, sut_impl=args.sut, ref_impl=args.ref))
 
     summary = {

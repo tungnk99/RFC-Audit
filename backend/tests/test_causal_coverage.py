@@ -36,20 +36,8 @@ from rfcv.gates.tool_gateway import ToolSession
 
 
 def test_causal_diff_distinguishes_executed_accept_from_unexecuted_conn_recv() -> None:
-    lcov_fail = parse_lcov(
-        "SF:/src/ngtcp2/lib/ngtcp2_conn.c\n"
-        "DA:6109,0\n"
-        "DA:10230,1\n"
-        "DA:10232,1\n"
-        "end_of_record\n"
-    )
-    lcov_pass = parse_lcov(
-        "SF:/src/ngtcp2/lib/ngtcp2_conn.c\n"
-        "DA:6109,0\n"
-        "DA:10230,1\n"
-        "DA:10232,0\n"
-        "end_of_record\n"
-    )
+    lcov_fail = parse_lcov("SF:/src/ngtcp2/lib/ngtcp2_conn.c\nDA:6109,0\nDA:10230,1\nDA:10232,1\nend_of_record\n")
+    lcov_pass = parse_lcov("SF:/src/ngtcp2/lib/ngtcp2_conn.c\nDA:6109,0\nDA:10230,1\nDA:10232,0\nend_of_record\n")
     diff = causal_diff([lcov_fail], [lcov_pass])
     entry = diff["/src/ngtcp2/lib/ngtcp2_conn.c"]
     assert entry["fail_executed"] == [10230, 10232]
@@ -78,20 +66,8 @@ def test_causal_diff_distinguishes_executed_accept_from_unexecuted_conn_recv() -
 
 
 def test_ochiai_sbfl_ranks_fail_only_lines_first_and_guides_select_branch() -> None:
-    lcov_fail_text = (
-        "SF:/src/ngtcp2/lib/ngtcp2_conn.c\n"
-        "DA:6109,0\n"
-        "DA:10230,1\n"
-        "DA:10232,1\n"
-        "end_of_record\n"
-    )
-    lcov_pass_text = (
-        "SF:/src/ngtcp2/lib/ngtcp2_conn.c\n"
-        "DA:6109,0\n"
-        "DA:10230,1\n"
-        "DA:10232,0\n"
-        "end_of_record\n"
-    )
+    lcov_fail_text = "SF:/src/ngtcp2/lib/ngtcp2_conn.c\nDA:6109,0\nDA:10230,1\nDA:10232,1\nend_of_record\n"
+    lcov_pass_text = "SF:/src/ngtcp2/lib/ngtcp2_conn.c\nDA:6109,0\nDA:10230,1\nDA:10232,0\nend_of_record\n"
     scores = ochiai_scores([parse_lcov(lcov_fail_text)], [parse_lcov(lcov_pass_text)], top_k=5)
     assert [(s.line, s.score) for s in scores] == [(10232, 1.0), (10230, 0.7071)]
 
@@ -109,6 +85,7 @@ def test_ochiai_sbfl_ranks_fail_only_lines_first_and_guides_select_branch() -> N
         witness=Witness(positive=(WitnessRun(impl="ngtcp2-ref", outcome=Outcome.PASS),)),
         artifacts={"lcov": "sha256:fail"},
     )
+
     def _get_art(_k: str) -> bytes:
         return lcov_fail_text.encode("utf-8")
 
@@ -146,7 +123,9 @@ def test_ochiai_sbfl_ranks_fail_only_lines_first_and_guides_select_branch() -> N
         line_end=6116,
         check_kind=CheckKind.VALUE_CHECK,
         finding=Finding.PRESENT,
-        aspects=[AspectClaim(aspect=AspectName.REACTION, value=AspectValue.MISMATCH, observed=None, lines=(6109, 6114))],
+        aspects=[
+            AspectClaim(aspect=AspectName.REACTION, value=AspectValue.MISMATCH, observed=None, lines=(6109, 6114))
+        ],
         call_path=["conn_recv_pkt"],
     )
     c_exec = LocationClaim(
@@ -156,7 +135,9 @@ def test_ochiai_sbfl_ranks_fail_only_lines_first_and_guides_select_branch() -> N
         line_end=10233,
         check_kind=CheckKind.VALUE_CHECK,
         finding=Finding.PRESENT,
-        aspects=[AspectClaim(aspect=AspectName.REACTION, value=AspectValue.MISMATCH, observed=None, lines=(10230, 10232))],
+        aspects=[
+            AspectClaim(aspect=AspectName.REACTION, value=AspectValue.MISMATCH, observed=None, lines=(10230, 10232))
+        ],
         call_path=["ngtcp2_accept"],
     )
     win_idx, summary = handler.select_branch(
@@ -179,28 +160,19 @@ def test_coverage_hotspots_tool_returns_ranked_lines_and_registers_shown_lines(t
     src_file = tmp_path / "lib" / "ngtcp2_conn.c"
     src_file.parent.mkdir(parents=True, exist_ok=True)
     src_file.write_text(
-        "\n".join([
-            "int ngtcp2_accept(int n) {",
-            "  if (n < 1200) return -1;",
-            "  return 0;",
-            "}",
-        ]) + "\n",
+        "\n".join(
+            [
+                "int ngtcp2_accept(int n) {",
+                "  if (n < 1200) return -1;",
+                "  return 0;",
+                "}",
+            ]
+        )
+        + "\n",
         encoding="utf-8",
     )
-    lcov_fail = (
-        "SF:/src/ngtcp2/lib/ngtcp2_conn.c\n"
-        "DA:1,1\n"
-        "DA:2,1\n"
-        "DA:3,1\n"
-        "end_of_record\n"
-    )
-    lcov_pass = (
-        "SF:/src/ngtcp2/lib/ngtcp2_conn.c\n"
-        "DA:1,1\n"
-        "DA:2,1\n"
-        "DA:3,0\n"
-        "end_of_record\n"
-    )
+    lcov_fail = "SF:/src/ngtcp2/lib/ngtcp2_conn.c\nDA:1,1\nDA:2,1\nDA:3,1\nend_of_record\n"
+    lcov_pass = "SF:/src/ngtcp2/lib/ngtcp2_conn.c\nDA:1,1\nDA:2,1\nDA:3,0\nend_of_record\n"
     t3_fail = T3Payload(
         scenario="sc",
         oracle="o",

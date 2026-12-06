@@ -72,21 +72,39 @@ DROPBEAR_COMMAND = ("/sut/dropbear", "-F", "-E", "-R", "-p", "127.0.0.1:2222")
 NGTCP2_COMMAND = ("/sut/qtlsserver", "127.0.0.1", "4433", "/ref/key.pem", "/ref/cert.pem")
 MASQUE_GO_COMMAND = (
     "/sut/masque-proxy",
-    "-t", "https://127.0.0.1:4433/.well-known/masque/udp/{target_host}/{target_port}/",
-    "-b", "127.0.0.1:4433",
-    "-k", "/sut/key.pem",
-    "-c", "/sut/cert.pem",
+    "-t",
+    "https://127.0.0.1:4433/.well-known/masque/udp/{target_host}/{target_port}/",
+    "-b",
+    "127.0.0.1:4433",
+    "-k",
+    "/sut/key.pem",
+    "-c",
+    "/sut/cert.pem",
 )
 MASQUE_RS_COMMAND = (
     "/sut/masque-server",
-    "--config", "/sut/masque.toml",
-    "--listen", "127.0.0.1:4433",
-    "--cert", "/sut/cert.pem",
-    "--key", "/sut/key.pem",
+    "--config",
+    "/sut/masque.toml",
+    "--listen",
+    "127.0.0.1:4433",
+    "--cert",
+    "/sut/cert.pem",
+    "--key",
+    "/sut/key.pem",
 )
 MASQUE_REF_COMMAND = ("python3", "/sut/ref_masque_server.py", "4433", "/sut/cert.pem", "/sut/key.pem")
 VOLTO_COMMAND = ("/sut/volto", "--config", "/sut/volto.toml")
-VPROXY_COMMAND = ("/sut/vproxy", "run", "--bind", "127.0.0.1:4433", "quic", "--tls-cert", "/sut/cert.pem", "--tls-key", "/sut/key.pem")
+VPROXY_COMMAND = (
+    "/sut/vproxy",
+    "run",
+    "--bind",
+    "127.0.0.1:4433",
+    "quic",
+    "--tls-cert",
+    "/sut/cert.pem",
+    "--tls-key",
+    "/sut/key.pem",
+)
 
 
 def default_specs(

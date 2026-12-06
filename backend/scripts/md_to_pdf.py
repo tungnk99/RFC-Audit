@@ -70,7 +70,9 @@ def convert(md: str, base: Path) -> str:
             continue
         if m := re.match(r"^!\[[^\]]*\]\(([^)]+)\)\s*$", ln):
             img = (base / m.group(1)).resolve()
-            out.append(figure(img) if img.suffix.lower() == ".svg" and img.is_file() else f"<p>[thiếu hình {m.group(1)}]</p>")
+            out.append(
+                figure(img) if img.suffix.lower() == ".svg" and img.is_file() else f"<p>[thiếu hình {m.group(1)}]</p>"
+            )
             i += 1
             continue
         if m := re.match(r"^(#{1,4})\s+(.*)", ln):
@@ -103,7 +105,12 @@ def convert(md: str, base: Path) -> str:
             while i < len(lines) and LIST_ITEM.match(lines[i]):
                 text = LIST_ITEM.sub("", lines[i])
                 i += 1
-                while i < len(lines) and lines[i].strip() and not LIST_ITEM.match(lines[i]) and not lines[i].startswith(("#", "|", "```", "![")):
+                while (
+                    i < len(lines)
+                    and lines[i].strip()
+                    and not LIST_ITEM.match(lines[i])
+                    and not lines[i].startswith(("#", "|", "```", "!["))
+                ):
                     text += " " + lines[i].strip()
                     i += 1
                 items.append(f"<li>{inline(text)}</li>")
@@ -114,7 +121,11 @@ def convert(md: str, base: Path) -> str:
             continue
         para = [ln]
         i += 1
-        while i < len(lines) and lines[i].strip() and not re.match(r"^(#{1,4}\s|-{3,}\s*$|\||```|!\[|\s*(\d+\.|-)\s+)", lines[i]):
+        while (
+            i < len(lines)
+            and lines[i].strip()
+            and not re.match(r"^(#{1,4}\s|-{3,}\s*$|\||```|!\[|\s*(\d+\.|-)\s+)", lines[i])
+        ):
             para.append(lines[i])
             i += 1
         cls = ' class="cap"' if para[0].startswith(("**Bảng", "**Hình")) else ""

@@ -150,7 +150,9 @@ def main() -> None:
         (ad_dir / "templates").mkdir()
         (ad_dir / "sut").mkdir()
 
-        shutil.copy2(BASE_ADAPTER / "examples" / f"{c['requirement']}.rbs", ad_dir / "examples" / f"{c['requirement']}.rbs")
+        shutil.copy2(
+            BASE_ADAPTER / "examples" / f"{c['requirement']}.rbs", ad_dir / "examples" / f"{c['requirement']}.rbs"
+        )
         shutil.copy2(
             BASE_ADAPTER / "templates" / "initial_datagram_size.yaml",
             ad_dir / "templates" / "initial_datagram_size.yaml",
@@ -166,7 +168,9 @@ def main() -> None:
         }
         base_cfg["references"] = ["ngtcp2-ref"]
         base_cfg["build_config_complete"] = True
-        (ad_dir / "adapter.yaml").write_text(yaml.safe_dump(base_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        (ad_dir / "adapter.yaml").write_text(
+            yaml.safe_dump(base_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
 
         item: dict[str, Any] = {
             "id": cid,

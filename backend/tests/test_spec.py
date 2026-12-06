@@ -299,7 +299,9 @@ def test_categorical_variants_parse_check_and_compile(manifest: AdapterManifest)
 def test_categorical_value_must_belong_to_the_field_domain(manifest: AdapterManifest) -> None:
     errors = check(parse_rbs(CATEGORICAL.replace("type_99", "type_7")), to_vocabulary(manifest))
     assert any("type_7" in e for e in errors)
-    errors = check(parse_rbs(BASE.replace("boundary(record.length, 16641)", "case(record.length, 5)")), to_vocabulary(manifest))
+    errors = check(
+        parse_rbs(BASE.replace("boundary(record.length, 16641)", "case(record.length, 5)")), to_vocabulary(manifest)
+    )
     assert any("trường phân loại" in e for e in errors)
 
 

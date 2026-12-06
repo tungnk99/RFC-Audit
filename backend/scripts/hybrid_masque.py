@@ -52,7 +52,13 @@ def _match_rbs_to_stage1(rbs_id: str, verified_hyps: list[dm.Hypothesis]) -> dm.
             return h
         if rbs_id == "MASQUE-0003" and ("9297" in ref) and int(p.get("truncate_bytes") or 0) > 0:
             return h
-        if rbs_id == "MASQUE-0010" and ("9297" in ref) and h.probe_kind == "capsule_send" and int(p.get("capsule_type", -1)) == 0 and int(p.get("truncate_bytes") or 0) == 0:
+        if (
+            rbs_id == "MASQUE-0010"
+            and ("9297" in ref)
+            and h.probe_kind == "capsule_send"
+            and int(p.get("capsule_type", -1)) == 0
+            and int(p.get("truncate_bytes") or 0) == 0
+        ):
             return h
     return None
 
@@ -268,7 +274,12 @@ def _run_feedback_round(
             )
         )
     hyps = asyncio.run(dm.verify_hypotheses(hyps, sut_impl=sut_impl, ref_impl=ref_impl))
-    meta = {"round": round_num, "seconds": round(time.monotonic() - t0, 2), "llm_seconds": elapsed, "total_tokens": usage.get("total_tokens", 0)}
+    meta = {
+        "round": round_num,
+        "seconds": round(time.monotonic() - t0, 2),
+        "llm_seconds": elapsed,
+        "total_tokens": usage.get("total_tokens", 0),
+    }
     return hyps, meta
 
 
@@ -282,12 +293,26 @@ def main() -> None:
     ap.add_argument("--discover-model", default="Qwen3.8-27B")
     ap.add_argument("--base-url", default="https://mkp-api.fptcloud.com/v1")
     ap.add_argument("--api-key-env", default="FPT_API_KEY")
-    ap.add_argument("--mode", default="balanced", choices=("fast", "balanced", "deep"), help="Audit depth: fast (Nhịp 1 only), balanced (Nhịp 1->2->3), deep (Nhịp 1->2->3+ deep thinking)")
-    ap.add_argument("--feedback-rounds", type=int, default=None, help="Max Nhịp 3+ Oil-Spill rounds (defaults: fast=0, balanced=4, deep=10)")
+    ap.add_argument(
+        "--mode",
+        default="balanced",
+        choices=("fast", "balanced", "deep"),
+        help="Audit depth: fast (Nhịp 1 only), balanced (Nhịp 1->2->3), deep (Nhịp 1->2->3+ deep thinking)",
+    )
+    ap.add_argument(
+        "--feedback-rounds",
+        type=int,
+        default=None,
+        help="Max Nhịp 3+ Oil-Spill rounds (defaults: fast=0, balanced=4, deep=10)",
+    )
     ap.add_argument("--patience", type=int, default=3, help="Consecutive zero-new-bug rounds before convergence stop")
     ap.add_argument("--max-tokens", type=int, default=0, help="Optional token budget cap for Nhịp 3+ (0 = unlimited)")
-    ap.add_argument("--resume", default="", help="Path to previous hybrid out_dir to resume Nhịp 3+ without re-running Nhịp 1/2")
-    ap.add_argument("--user-feedback", default="", help="Human-in-the-Loop guidance injected into Nhịp 3+ Oil-Spill rounds")
+    ap.add_argument(
+        "--resume", default="", help="Path to previous hybrid out_dir to resume Nhịp 3+ without re-running Nhịp 1/2"
+    )
+    ap.add_argument(
+        "--user-feedback", default="", help="Human-in-the-Loop guidance injected into Nhịp 3+ Oil-Spill rounds"
+    )
     ap.add_argument("--out", required=True)
     args = ap.parse_args()
 
@@ -335,7 +360,10 @@ def main() -> None:
         s2_verdicts = list(prev_state.get("s2_verdicts", []))
         s2_t1_locs = dict(prev_state.get("s2_t1_locs", {}))
         start_round = int(prev_state.get("last_round", 0)) + 1
-        print(f"=== [RESUME] Loaded state from {args.resume} (verified={len(verified_insights)}, refuted={len(refuted_insights)}, start_round={start_round}) ===", flush=True)
+        print(
+            f"=== [RESUME] Loaded state from {args.resume} (verified={len(verified_insights)}, refuted={len(refuted_insights)}, start_round={start_round}) ===",
+            flush=True,
+        )
     else:
         # ==================== NHỊP 1: BOTTOM-UP SCOUT ====================
         print(f"=== [NHỊP 1] Bottom-Up Code-Driven Discovery + Docker Verification (mode={args.mode}) ===", flush=True)
@@ -381,8 +409,13 @@ def main() -> None:
             "covered_by_stage1": list(covered_map.keys()),
             "delegated_to_stage2": [p.stem for p in remaining_rbs],
         }
-        (out_dir / "shared_state.json").write_text(json.dumps(shared_state, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"[NHỊP 1 DONE] {s1_seconds}s | {s1_meta['total_tokens']} tok | verified={len(s1_verified)} | refuted_fp={len(s1_refuted)} | delegated_to_stage2={shared_state['delegated_to_stage2']}", flush=True)
+        (out_dir / "shared_state.json").write_text(
+            json.dumps(shared_state, indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        print(
+            f"[NHỊP 1 DONE] {s1_seconds}s | {s1_meta['total_tokens']} tok | verified={len(s1_verified)} | refuted_fp={len(s1_refuted)} | delegated_to_stage2={shared_state['delegated_to_stage2']}",
+            flush=True,
+        )
 
         # ==================== NHỊP 2: TARGETED TOP-DOWN AUDIT ====================
         if args.mode != "fast" and remaining_rbs:
@@ -396,19 +429,36 @@ def main() -> None:
                 shutil.copy2(p, s2_source / p.name)
             s2_run_dir = out_dir / "stage2_run"
             cmd = [
-                "uv", "run", "--env-file", ".env", "rfcv", "run",
-                "--adapter", args.adapter,
-                "--source", str(s2_source.resolve()),
-                "--code-root", args.code_root,
-                "--code-index", "treesitter",
-                "--executor", "docker",
-                "--sut-launcher", "docker",
-                "--models", "config/models.yaml",
-                "--run-dir", str(s2_run_dir.resolve()),
-                "--effort", "efficient",
-                "--rfc-dir", "inputs/rfc",
+                "uv",
+                "run",
+                "--env-file",
+                ".env",
+                "rfcv",
+                "run",
+                "--adapter",
+                args.adapter,
+                "--source",
+                str(s2_source.resolve()),
+                "--code-root",
+                args.code_root,
+                "--code-index",
+                "treesitter",
+                "--executor",
+                "docker",
+                "--sut-launcher",
+                "docker",
+                "--models",
+                "config/models.yaml",
+                "--run-dir",
+                str(s2_run_dir.resolve()),
+                "--effort",
+                "efficient",
+                "--rfc-dir",
+                "inputs/rfc",
             ]
-            proc = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"})
+            proc = subprocess.run(
+                cmd, cwd=ROOT, capture_output=True, text=True, encoding="utf-8", env={**os.environ, "PYTHONUTF8": "1"}
+            )
             (out_dir / "stage2_stdout.txt").write_text(proc.stdout, encoding="utf-8")
             (out_dir / "stage2_stderr.txt").write_text(proc.stderr, encoding="utf-8")
             m_idx = proc.stdout.find("{")
@@ -418,13 +468,21 @@ def main() -> None:
                 s2_leak_clean = bool(s2_json.get("leak_scan", {}).get("clean", True))
             s2_tokens, s2_t1_locs = _extract_rfcv_metrics(s2_run_dir)
             s2_seconds = round(time.monotonic() - t2_0, 2)
-            print(f"[NHỊP 2 DONE] {s2_seconds}s | {s2_tokens} tok | verdicts={[(v['requirement_id'], v['label'], v['rule']) for v in s2_verdicts]} | leak_clean={s2_leak_clean}", flush=True)
+            print(
+                f"[NHỊP 2 DONE] {s2_seconds}s | {s2_tokens} tok | verdicts={[(v['requirement_id'], v['label'], v['rule']) for v in s2_verdicts]} | leak_clean={s2_leak_clean}",
+                flush=True,
+            )
 
         verified_insights = [
             {"id": rid, "rfc": c["rfc_ref"], "loc": c["location"], "root_cause": c["root_cause"]}
             for rid, c in covered_map.items()
         ] + [
-            {"id": v["requirement_id"], "rfc": v.get("spec", {}).get("ref", ""), "loc": s2_t1_locs.get(v["requirement_id"], "-"), "root_cause": "Verified VIOLATION V2 in Stage 2 Top-Down"}
+            {
+                "id": v["requirement_id"],
+                "rfc": v.get("spec", {}).get("ref", ""),
+                "loc": s2_t1_locs.get(v["requirement_id"], "-"),
+                "root_cause": "Verified VIOLATION V2 in Stage 2 Top-Down",
+            }
             for v in s2_verdicts
             if v.get("label") == "VIOLATION"
         ]
@@ -448,7 +506,10 @@ def main() -> None:
             break
         last_round = rnum
         uncovered_fns = _extract_uncovered_functions(Path(args.code_root), covered_syms)
-        print(f"\n=== [NHỊP 3 — Oil-Spill Round {rnum}] (mode={args.mode}, uncovered_fns={len(uncovered_fns)}, zero_streak={zero_streak}/{args.patience}) ===", flush=True)
+        print(
+            f"\n=== [NHỊP 3 — Oil-Spill Round {rnum}] (mode={args.mode}, uncovered_fns={len(uncovered_fns)}, zero_streak={zero_streak}/{args.patience}) ===",
+            flush=True,
+        )
         fb_hyps, fb_meta = _run_feedback_round(
             base_url=args.base_url,
             api_key=api_key,
@@ -475,27 +536,53 @@ def main() -> None:
         fb_fp = [h for h in fb_hyps if h.status == "REFUTED_FALSE_POSITIVE"]
         s3_tokens += int(fb_meta["total_tokens"])
         s3_seconds += float(fb_meta["seconds"])
-        s3_rounds.append({
-            "round": rnum,
-            "seconds": fb_meta["seconds"],
-            "tokens": fb_meta["total_tokens"],
-            "proposed": len(fb_hyps),
-            "new_verified": len(fb_ver),
-            "refuted_fp": len(fb_fp),
-            "findings": [{"id": h.id, "rfc": h.rfc_ref, "loc": f"{h.file}:{h.line_start}-{h.line_end} ({h.symbol})", "probe": h.probe_params, "root_cause": h.root_cause} for h in fb_ver],
-        })
-        print(f"[NHỊP 3 Round {rnum} DONE] {fb_meta['seconds']}s | {fb_meta['total_tokens']} tok | proposed={len(fb_hyps)} | NEW_VERIFIED={len(fb_ver)} | refuted_fp={len(fb_fp)}", flush=True)
+        s3_rounds.append(
+            {
+                "round": rnum,
+                "seconds": fb_meta["seconds"],
+                "tokens": fb_meta["total_tokens"],
+                "proposed": len(fb_hyps),
+                "new_verified": len(fb_ver),
+                "refuted_fp": len(fb_fp),
+                "findings": [
+                    {
+                        "id": h.id,
+                        "rfc": h.rfc_ref,
+                        "loc": f"{h.file}:{h.line_start}-{h.line_end} ({h.symbol})",
+                        "probe": h.probe_params,
+                        "root_cause": h.root_cause,
+                    }
+                    for h in fb_ver
+                ],
+            }
+        )
+        print(
+            f"[NHỊP 3 Round {rnum} DONE] {fb_meta['seconds']}s | {fb_meta['total_tokens']} tok | proposed={len(fb_hyps)} | NEW_VERIFIED={len(fb_ver)} | refuted_fp={len(fb_fp)}",
+            flush=True,
+        )
         for h in fb_ver:
             s3_new_verified.append(h)
-            verified_insights.append({"id": h.id, "rfc": h.rfc_ref, "loc": f"{h.file}:{h.line_start}-{h.line_end} ({h.symbol})", "root_cause": h.root_cause})
+            verified_insights.append(
+                {
+                    "id": h.id,
+                    "rfc": h.rfc_ref,
+                    "loc": f"{h.file}:{h.line_start}-{h.line_end} ({h.symbol})",
+                    "root_cause": h.root_cause,
+                }
+            )
         for h in fb_fp:
-            refuted_insights.append({"id": h.id, "rfc": h.rfc_ref, "loc": f"{h.file}:{h.line_start}-{h.line_end}", "probe": h.probe_params})
+            refuted_insights.append(
+                {"id": h.id, "rfc": h.rfc_ref, "loc": f"{h.file}:{h.line_start}-{h.line_end}", "probe": h.probe_params}
+            )
         if fb_ver:
             zero_streak = 0
         else:
             zero_streak += 1
             if zero_streak >= args.patience:
-                print(f"[CONVERGED] {zero_streak} consecutive rounds with 0 new verified bugs (patience={args.patience}) — stopping.", flush=True)
+                print(
+                    f"[CONVERGED] {zero_streak} consecutive rounds with 0 new verified bugs (patience={args.patience}) — stopping.",
+                    flush=True,
+                )
                 break
 
     total_seconds = round(time.monotonic() - t_start, 2)
@@ -506,31 +593,50 @@ def main() -> None:
         rid = rbs.stem
         if rid in covered_map:
             c = covered_map[rid]
-            unified_rows.append({
-                "requirement_id": rid,
-                "stage": "Nhịp 1 (Bottom-Up)",
-                "label": "VIOLATION",
-                "rule": "H2-VERIFIED",
-                "location": c["location"],
-            })
+            unified_rows.append(
+                {
+                    "requirement_id": rid,
+                    "stage": "Nhịp 1 (Bottom-Up)",
+                    "label": "VIOLATION",
+                    "rule": "H2-VERIFIED",
+                    "location": c["location"],
+                }
+            )
         else:
             v = next((x for x in s2_verdicts if x["requirement_id"] == rid), None)
-            unified_rows.append({
-                "requirement_id": rid,
-                "stage": "Nhịp 2 (Top-Down)",
-                "label": v["label"] if v else "MISSING",
-                "rule": v["rule"] if v else "-",
-                "location": s2_t1_locs.get(rid, "-"),
-            })
+            unified_rows.append(
+                {
+                    "requirement_id": rid,
+                    "stage": "Nhịp 2 (Top-Down)",
+                    "label": v["label"] if v else "MISSING",
+                    "rule": v["rule"] if v else "-",
+                    "location": s2_t1_locs.get(rid, "-"),
+                }
+            )
 
     summary = {
         "sut": args.sut,
         "ref": args.ref,
         "total_seconds": total_seconds,
         "total_tokens": total_tokens,
-        "stage1": {"seconds": s1_seconds, "tokens": s1_meta["total_tokens"], "verified": len(s1_verified), "refuted_fp": len(s1_refuted)},
-        "stage2": {"seconds": s2_seconds, "tokens": s2_tokens, "cases_run": len(remaining_rbs), "leak_clean": s2_leak_clean},
-        "stage3_feedback": {"seconds": round(s3_seconds, 2), "tokens": s3_tokens, "rounds": s3_rounds, "new_verified_total": len(s3_new_verified)},
+        "stage1": {
+            "seconds": s1_seconds,
+            "tokens": s1_meta["total_tokens"],
+            "verified": len(s1_verified),
+            "refuted_fp": len(s1_refuted),
+        },
+        "stage2": {
+            "seconds": s2_seconds,
+            "tokens": s2_tokens,
+            "cases_run": len(remaining_rbs),
+            "leak_clean": s2_leak_clean,
+        },
+        "stage3_feedback": {
+            "seconds": round(s3_seconds, 2),
+            "tokens": s3_tokens,
+            "rounds": s3_rounds,
+            "new_verified_total": len(s3_new_verified),
+        },
         "unified_verdicts": unified_rows,
     }
     # Save resumable checkpoint for future --resume + --user-feedback runs
@@ -559,7 +665,9 @@ def main() -> None:
         "| :--- | :--- | :---: | :---: | :--- |",
     ]
     for row in unified_rows:
-        md_lines.append(f"| `{row['requirement_id']}` | {row['stage']} | **{row['label']}** | `{row['rule']}` | `{row['location']}` |")
+        md_lines.append(
+            f"| `{row['requirement_id']}` | {row['stage']} | **{row['label']}** | `{row['rule']}` | `{row['location']}` |"
+        )
     (out_dir / "hybrid_report.md").write_text("\n".join(md_lines), encoding="utf-8")
     print("\n=== [NHỊP 3 DONE] HYBRID SUMMARY ===", flush=True)
     print(json.dumps(summary, indent=2, ensure_ascii=False), flush=True)

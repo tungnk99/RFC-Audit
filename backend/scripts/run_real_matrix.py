@@ -68,8 +68,21 @@ def pair_items() -> list[Item]:
     out: list[Item] = []
     for name, fam, fix, parent12, fix12 in REAL_PAIRS:
         hunks = eval_locate_score.hunks(BACKEND / "eval" / "work" / "wolfssl", fix)
-        out.append(Item(f"{name}-parent", f"eval/adapters/tls13-{parent12}", f"runs/real/src/wolfssl-{parent12}", "VIOLATION", hunks, fam))
-        out.append(Item(f"{name}-fix", f"eval/adapters/tls13-{fix12}", f"runs/real/src/wolfssl-{fix12}", "COMPLIANT", None, fam))
+        out.append(
+            Item(
+                f"{name}-parent",
+                f"eval/adapters/tls13-{parent12}",
+                f"runs/real/src/wolfssl-{parent12}",
+                "VIOLATION",
+                hunks,
+                fam,
+            )
+        )
+        out.append(
+            Item(
+                f"{name}-fix", f"eval/adapters/tls13-{fix12}", f"runs/real/src/wolfssl-{fix12}", "COMPLIANT", None, fam
+            )
+        )
     return out
 
 
@@ -85,7 +98,11 @@ def mutant_items(sets: tuple[str, ...] = ("0042", "multi", "openssl")) -> list[I
                 continue
             loc = m["fix_location"]
             files = loc["files"] if "files" in loc else {loc["file"]: loc["lines"]}
-            truth = {f: [(int(a), int(b)) for a, b in spans] for f, spans in files.items()} if m["expected"] == "VIOLATION" else None
+            truth = (
+                {f: [(int(a), int(b)) for a, b in spans] for f, spans in files.items()}
+                if m["expected"] == "VIOLATION"
+                else None
+            )
             out.append(Item(m["id"], m["adapter"], m["code_root"], m["expected"], truth, m.get("family", "R")))
     return out
 

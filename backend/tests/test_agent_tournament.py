@@ -483,9 +483,7 @@ async def test_debate_does_not_early_exit_when_both_agreeing_branches_flagged_wr
     inv = _make_inv(trigger_arg="record", expected_alert="unexpected_message")
     inv.domain_state[RBS_KEY].state = "initial"
     inv.domain_state[RBS_KEY].where = SimpleNamespace(field="record.content_type")
-    rt = SimpleNamespace(
-        store=_FakeStore([_make_t3_fail("decode_error")]), run_id="r1", providers=None, trace=trace
-    )
+    rt = SimpleNamespace(store=_FakeStore([_make_t3_fail("decode_error")]), run_id="r1", providers=None, trace=trace)
     handler = _DebateHandler(rt, _FakeGate())  # type: ignore[arg-type]
     handler.committed = []
     late = _claim("tls13_validate_record_header", file="ssl/record/methods/tls13_meth.c")
@@ -542,9 +540,7 @@ async def test_debate_consensus_veto_needs_both_branches_unexecuted(
         )
         handler = _Handler(rt, _FakeGate())  # type: ignore[arg-type]
         handler.committed = []
-        runner = _DebateRunner(
-            {"bottom_up_alert_hunter": claim, "error_to_alert_mapper": claim, "adjudicator": claim}
-        )
+        runner = _DebateRunner({"bottom_up_alert_hunter": claim, "error_to_alert_mapper": claim, "adjudicator": claim})
         loop = ExecutionLoop(
             run_id="r1",
             runner=runner,
@@ -702,9 +698,7 @@ async def test_branch_spec_combines_precheck_with_extra_output_check(
             seen.append(list(session.output_check(_claim("fn_a"))))
             return await super().run(envelope, context, session)
 
-    loop = ExecutionLoop(
-        run_id="r1", runner=_CheckingRunner({}), policy=policy, store=store, trace=trace, handlers={}
-    )
+    loop = ExecutionLoop(run_id="r1", runner=_CheckingRunner({}), policy=policy, store=store, trace=trace, handlers={})
     handler: Any = SimpleNamespace(precheck=lambda inv, out, session: ["BASE"]) if with_precheck else SimpleNamespace()
 
     await loop._run_branch_spec(  # pyright: ignore[reportPrivateUsage]

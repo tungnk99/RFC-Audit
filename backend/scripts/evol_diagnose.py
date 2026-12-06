@@ -32,7 +32,9 @@ class CandidateOp:
 SYMPTOM_CANDIDATES: dict[str, list[CandidateOp]] = {
     "AGENT_NULL_OUTPUT": [
         CandidateOp("L1", "EDIT_PROMPT", 1.0, 0.45, "Sửa lời nhắc/lược đồ để tác tử không trả null"),
-        CandidateOp("L4", "REMOVE_AGENT", 2.5, 0.75, "Loại bỏ tác tử lặn (gen lặn), thay bằng luật tất định + lưu ngân hàng gen"),
+        CandidateOp(
+            "L4", "REMOVE_AGENT", 2.5, 0.75, "Loại bỏ tác tử lặn (gen lặn), thay bằng luật tất định + lưu ngân hàng gen"
+        ),
     ],
     "REPEATED_OUTPUT_RETRY": [
         CandidateOp("L1", "EDIT_PROMPT", 1.0, 0.55, "Thêm ví dụ định dạng & quy tắc xử lý mã lỗi lặp"),
@@ -51,7 +53,13 @@ SYMPTOM_CANDIDATES: dict[str, list[CandidateOp]] = {
         CandidateOp("L3", "ADD_STEP", 2.0, 0.85, "Thêm kiểm chứng tất định (precheck) cho Report Agent đối chiếu T3"),
     ],
     "HARDCODED_LIBRARY_HINTS": [
-        CandidateOp("L1", "REWRITE_SKILL", 1.2, 0.80, "Gỡ tên hàm/tệp riêng từng thư viện khỏi handler/prompt chuyển sang adapter"),
+        CandidateOp(
+            "L1",
+            "REWRITE_SKILL",
+            1.2,
+            0.80,
+            "Gỡ tên hàm/tệp riêng từng thư viện khỏi handler/prompt chuyển sang adapter",
+        ),
     ],
 }
 

@@ -165,7 +165,9 @@ def main() -> None:
         ad_cfg = yaml.safe_load((ad_dir / "adapter.yaml").read_text(encoding="utf-8"))
         ad_cfg["references"] = ["nghttp2-ref"]
         ad_cfg["sut"]["commit"] = commit40
-        (ad_dir / "adapter.yaml").write_text(yaml.safe_dump(ad_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8")
+        (ad_dir / "adapter.yaml").write_text(
+            yaml.safe_dump(ad_cfg, sort_keys=False, allow_unicode=True), encoding="utf-8"
+        )
 
         entry: dict[str, Any] = {
             "id": cid,

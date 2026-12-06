@@ -804,9 +804,7 @@ class ExecutionLoop:
         peer_review_fn: Any = getattr(handler, "peer_review_config", None)
         branches_fn: Any = getattr(handler, "branches", None)
         select_fn: Any = getattr(handler, "select_branch", None)
-        strategist_cfg: Mapping[str, Any] | None = (
-            strategist_fn(inv, task) if strategist_fn is not None else None
-        )
+        strategist_cfg: Mapping[str, Any] | None = strategist_fn(inv, task) if strategist_fn is not None else None
         if strategist_cfg is not None and select_fn is not None:
             return await self._run_strategist(
                 role,
@@ -1045,11 +1043,7 @@ class ExecutionLoop:
         # Đồng thuận chỉ tính giữa hai đầu ra hợp lệ: hai nhánh giống nhau nhưng bị cổng bác thì vẫn cần trọng tài.
         raw_branches = summary.get("branches")
         pair_rows: list[Mapping[str, Any]] = (
-            [
-                cast("Mapping[str, Any]", b)
-                for b in cast("Sequence[Any]", raw_branches)
-                if isinstance(b, Mapping)
-            ]
+            [cast("Mapping[str, Any]", b) for b in cast("Sequence[Any]", raw_branches) if isinstance(b, Mapping)]
             if isinstance(raw_branches, Sequence)
             else []
         )
